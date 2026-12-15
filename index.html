@@ -88,7 +88,7 @@ table{font-size:15px}td,th{padding:9px 4px;border-bottom:1px solid #f0e6d6}
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
 <div id="toast"></div>
 <script>
-var S=null, tab='home', cat='漁夫帽', selSize={}, cart=[], viewRole='owner', busy=false, queueFilter='todo', stockQ='', stockCat='全部', stockSize='全部尺寸', stockOnly=false, stockState='';
+var S=null, tab='sell', cat='漁夫帽', selSize={}, cart=[], viewRole='owner', busy=false, queueFilter='todo', stockQ='', stockCat='全部', stockSize='全部尺寸', stockOnly=false, stockState='';
 var prefs=JSON.parse(localStorage.getItem('moguPrefs')||'{}');
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
