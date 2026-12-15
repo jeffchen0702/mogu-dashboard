@@ -245,9 +245,13 @@ function render(){
   renderCartBar();
 }
 var salesRanks={};
+var rankMode='pat';
 function showRank(title){
-  var rank=salesRanks[title]||[];
+  var data=salesRanks[title]||{pat:[],size:[]};
+  var rank=data[rankMode]||[];
   openModal('<h3>'+esc(title)+'・銷量排行</h3>'+
+    '<div class="chips"><button class="chip '+(rankMode==='pat'?'on':'')+'" onclick="rankMode=\'pat\';showRank(\''+title+'\')">品項＋花色</button>'+
+    '<button class="chip '+(rankMode==='size'?'on':'')+'" onclick="rankMode=\'size\';showRank(\''+title+'\')">品項＋尺寸</button></div>'+
     (rank.length?rank.map(function(r,i){
       return '<div class="row" style="padding:8px 0;border-bottom:1px dashed #e8d5c0">'+
         '<b style="width:34px">'+(i+1)+'.</b><span class="grow">'+esc(r[0])+'</span><b>'+r[1]+' 件</b></div>'}).join('')
@@ -259,13 +263,13 @@ function salesCard(title,orders){
   var cash=orders.filter(function(o){return o.payment==='現金'}).reduce(function(a,o){return a+ +o.total},0);
   var tran=orders.filter(function(o){return o.payment==='轉帳'}).reduce(function(a,o){return a+ +o.total},0);
   var ids={};orders.forEach(function(o){ids[o.id]=1});
-  var byCat={},byPat={};
+  var byPat={},bySize={};
   S.orderItems.forEach(function(i){if(!ids[i.order_id]||i.status!=='active')return;
-    byCat[i.category]=(byCat[i.category]||0)+ +i.qty;
-    var k=i.category+' '+i.pattern;byPat[k]=(byPat[k]||0)+ +i.qty;});
-  var rank=Object.keys(byPat).sort(function(a,b){return byPat[b]-byPat[a]})
-    .map(function(k){return [k,byPat[k]]});
-  salesRanks[title]=rank;
+    var k=i.category+' '+i.pattern;byPat[k]=(byPat[k]||0)+ +i.qty;
+    var k2=i.category+' '+i.size;bySize[k2]=(bySize[k2]||0)+ +i.qty;});
+  var sortRank=function(m){return Object.keys(m).sort(function(a,b){return m[b]-m[a]})
+    .map(function(k){return [k,m[k]]})};
+  salesRanks[title]={pat:sortRank(byPat),size:sortRank(bySize)};
   return '<div class="card" onclick="showRank(\''+title+'\')" style="cursor:pointer"><div class="muted">'+title+'（'+orders.length+' 筆）›</div>'+
     '<div class="big">'+money(rev)+'</div>'+
     '<div>現金 '+money(cash)+'・轉帳 '+money(tran)+'</div>'+
@@ -276,12 +280,19 @@ function vHome(){
   var today=dayKey(new Date()),month=today.slice(0,7);
   var paid=S.orders.filter(function(o){return o.status==='active'&&o.paid!==false});
   var igMonth=paid.filter(function(o){return o.channel==='IG私訊訂購'&&dayKey(o.created_at).slice(0,7)===month});
-  var marketToday=paid.filter(function(o){return o.channel==='市集'&&dayKey(o.created_at)===today});
+  var marketDates=[];
+  paid.filter(function(o){return o.channel==='市集'}).forEach(function(o){
+    var d=dayKey(o.created_at);if(marketDates.indexOf(d)<0)marketDates.push(d)});
+  marketDates.sort().reverse();marketDates=marketDates.slice(0,3);
   var stock=activeProducts().reduce(function(a,p){return a+ +p.stock},0);
   var pending=Object.keys(S.preorders.filter(function(r){return['pending','making','waiting','done'].indexOf(r.status)>=0}).reduce(function(a,r){a[r.order_id]=1;return a},{})).length;
   $('app').innerHTML=
     salesCard('本月線上銷售（IG）',igMonth)+
-    salesCard('今日市集銷售',marketToday)+
+    (marketDates.length?marketDates.map(function(d){
+      var p=d.split('-');
+      return salesCard('市集 '+(+p[1])+'/'+(+p[2]),
+        paid.filter(function(o){return o.channel==='市集'&&dayKey(o.created_at)===d}));
+    }).join(''):'<div class="card muted">市集銷售：還沒有紀錄</div>')+
     '<div class="card muted">總庫存 '+stock+' 件・待處理排單 '+pending+' 筆</div>'+
     '<button class="btn" style="width:100%" onclick="tab=\'sell\';render()">開始銷售</button>';
 }
