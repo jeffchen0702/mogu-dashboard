@@ -28,7 +28,7 @@ main{padding:12px;max-width:900px;margin:auto}
 .row{display:flex;gap:8px;align-items:center;margin:6px 0}.grow{flex:1}
 button{cursor:pointer}.btn{background:#b4653a;color:#fff;border:0;border-radius:10px;padding:11px 14px;font-size:16px}
 .btn2{background:#fff;border:1px solid #d8cdbb;border-radius:10px;padding:10px 12px;font-size:15px}
-.btnS{padding:10px 13px;font-size:15px;border-radius:10px;min-height:44px}
+.btnS{padding:10px 13px;font-size:15px;border-radius:10px;min-height:44px;white-space:nowrap}
 .danger{color:#b3261e}
 input,select,textarea{width:100%;padding:10px;border:1px solid #d8cdbb;border-radius:10px;font-size:16px;margin:4px 0 10px;background:#fff}
 label{font-size:13px;color:#8a7f6d}
@@ -268,8 +268,8 @@ function vSell(){
           return '<button class="size '+(p.size===sel.size?'on':'')+'" onclick="selSize[\''+cat+name+'\']=\''+p.size+'\';render()">'+
             p.size+'・'+p.stock+'</button>'}).join('')+'</div>'+
         '<div class="muted">'+money(sel.price)+'・庫存 '+sel.stock+'</div>'+
-        '<div class="row">'+(+sel.stock>0?'<button class="btn btnS grow" onclick="addCart('+sel.id+',\'現貨\')">＋現貨</button>':'<button class="btn btnS grow" disabled style="opacity:.35;box-shadow:none">無現貨</button>')+
-        '<button class="btn2 btnS grow" onclick="addCart('+sel.id+',\'預購\')">＋預購</button></div></div>'}).join('')+'</div>'
+        '<div class="row">'+(+sel.stock>0?'<button class="btn btnS grow" onclick="addCart('+sel.id+',\'現貨\')">現貨</button>':'<button class="btn btnS grow" disabled style="opacity:.35;box-shadow:none">缺貨</button>')+
+        '<button class="btn2 btnS grow" onclick="addCart('+sel.id+',\'預購\')">預購</button></div></div>'}).join('')+'</div>'
     :'<div class="card muted">這個品項還沒有商品，到庫存頁新增。</div>');
 }
 function addCart(id,ful){
