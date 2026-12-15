@@ -107,6 +107,7 @@ var RPC={
   voidOrder:function(id){return rpc('void_order',{p_order_id:id})},
   setPreorderStatus:function(id,st){return rpc('set_preorder_status',{p_id:id,p_status:st})},
   updateCustomer:function(id,f){return rpc('update_customer',{p_order_id:id,fields:f})},
+  markPaid:function(id){return rpc('mark_paid',{p_order_id:id})},
   adjustStock:function(id,t,q,n){return rpc('adjust_stock',{p_product_id:id,p_type:t,p_qty:q,p_note:n||''})},
   addProduct:function(p){return rpc('add_product',{payload:p})},
   updateProduct:function(p){return rpc('update_product',{payload:p})},
@@ -236,7 +237,7 @@ function orderById(id){return S.orders.filter(function(o){return +o.id===+id})[0
 var TABS=[['home','首頁','🏠'],['sell','銷售','🛍️'],['queue','排單','📋'],['stock','庫存','📦'],['records','紀錄','🧾'],['split','分帳','💰'],['more','更多','⚙️']];
 function render(){
   $('who').textContent=S.user.name+(S.user.role==='owner'?'（老闆）':S.user.role==='developer'?'（開發者）':'');
-  var pending=S.preorders.filter(function(r){return['pending','making'].indexOf(r.status)>=0}).length;
+  var pending=S.preorders.filter(function(r){return['pending','making','waiting','done'].indexOf(r.status)>=0}).length;
   $('nav').innerHTML=TABS.filter(function(t){return t[0]!=='split'||isOwner()}).map(function(t){
     return '<button class="'+(tab===t[0]?'on':'')+'" onclick="tab=\''+t[0]+'\';render()"><span class="ic">'+t[2]+'</span>'+t[1]+
       (t[0]==='queue'&&pending?'<span class="bdg">'+pending+'</span>':'')+'</button>'}).join('');
@@ -245,14 +246,14 @@ function render(){
 }
 function vHome(){
   var key=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'});
-  var t=S.orders.filter(function(o){return o.status==='active'&&
+  var t=S.orders.filter(function(o){return o.status==='active'&&o.paid!==false&&
     new Date(o.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'})===key});
   var rev=t.reduce(function(a,o){return a+ +o.total},0);
   var ship=t.reduce(function(a,o){return a+ +o.shipping_fee},0);
   var stock=activeProducts().reduce(function(a,p){return a+ +p.stock},0);
   $('app').innerHTML='<div class="card"><div class="muted">今日營收（'+t.length+' 筆，含運費 '+money(ship)+'）</div>'+
     '<div class="big">'+money(rev)+'</div><div class="muted">總庫存 '+stock+' 件・待處理排單 '+
-    S.preorders.filter(function(r){return['pending','making'].indexOf(r.status)>=0}).length+' 筆</div></div>'+
+    S.preorders.filter(function(r){return['pending','making','waiting','done'].indexOf(r.status)>=0}).length+' 筆</div></div>'+
     '<button class="btn" style="width:100%" onclick="tab=\'sell\';render()">開始銷售</button>';
 }
 function vSell(){
@@ -302,6 +303,8 @@ function openCheckout(){
     '<div class="row"><select id="co_channel" class="grow">'+opts(['市集','IG私訊訂購'],channel)+'</select>'+
     '<select id="co_payment" class="grow">'+opts(['現金','轉帳'],payment)+'</select>'+
     '<select id="co_delivery" class="grow" onchange="updShip()">'+opts(['寄送','自取','現場帶走'],delivery)+'</select></div>'+
+    '<div class="row"><span class="muted">付款狀態</span><select id="co_paid" class="grow">'+
+    opts(['已付款','未付款（現場付款）'],'已付款')+'</select></div>'+
     '<div id="shipinfo"></div>'+
     '<details><summary>更多（選填）</summary>'+
     '<label>折扣金額</label><input id="co_discount" type="number" value="0" min="0" oninput="updShip()">'+
@@ -324,7 +327,7 @@ function doCheckout(){
   prefs={channel:$('co_channel').value,payment:$('co_payment').value,delivery:$('co_delivery').value};
   localStorage.setItem('moguPrefs',JSON.stringify(prefs));
   call('checkout',{lines:cart,channel:prefs.channel,payment:prefs.payment,deliveryMethod:prefs.delivery,
-    discount:+$('co_discount').value||0,customerName:$('co_name').value,customerPhone:$('co_phone').value,
+    discount:+$('co_discount').value||0,paid:$('co_paid').value==='已付款',customerName:$('co_name').value,customerPhone:$('co_phone').value,
     customerAddress:$('co_addr').value,customerNote:$('co_note').value})
   .then(function(r){cart=[];closeModal();toast('訂單 #'+r.orderId+' 完成，應收 '+money(r.total)+
     (r.queueNos.length?'，排單 #'+r.queueNos.join('、#'):''));return reload()})
@@ -333,28 +336,47 @@ function doCheckout(){
 </script>
 
 <script>
-var STATUS={pending:'待製作',making:'製作中',done:'已完成',shipped:'已寄出',picked:'已取貨',cancelled:'已取消'};
+var STATUS={pending:'待製作',making:'製作中',done:'已完成',waiting:'待處理',shipped:'已寄出',picked:'已自取',cancelled:'已取消'};
+function queueMatch(r,f){var o=orderById(r.order_id);
+  var open=['pending','making','waiting','done'].indexOf(r.status)>=0;
+  if(f==='todo')return open;
+  if(f==='making')return['pending','making'].indexOf(r.status)>=0;
+  if(f==='ship')return open&&o.delivery_method==='寄送'&&['waiting','done'].indexOf(r.status)>=0;
+  if(f==='pickup')return open&&o.delivery_method==='自取'&&['waiting','done'].indexOf(r.status)>=0;
+  if(f==='unpaid')return open&&o.paid===false;
+  if(f==='done')return['shipped','picked'].indexOf(r.status)>=0;
+  return true}
 function vQueue(){
-  var list=S.preorders.slice().sort(function(a,b){return a.queue_no-b.queue_no}).filter(function(r){
-    if(queueFilter==='todo')return['pending','making'].indexOf(r.status)>=0;
-    if(queueFilter==='done')return['done','shipped','picked'].indexOf(r.status)>=0;
-    return true});
-  $('app').innerHTML='<div class="chips">'+[['todo','待處理'],['done','已完成/寄出'],['all','全部']].map(function(f){
-    return '<button class="chip '+(queueFilter===f[0]?'on':'')+'" onclick="queueFilter=\''+f[0]+'\';render()">'+f[1]+'</button>'}).join('')+'</div>'+
+  var filters=[['todo','全部待處理'],['making','待製作'],['ship','待寄送'],['pickup','待自取'],['unpaid','未付款'],['done','已結單']];
+  var list=S.preorders.slice().sort(function(a,b){return a.queue_no-b.queue_no})
+    .filter(function(r){return queueMatch(r,queueFilter)});
+  $('app').innerHTML='<div class="chips">'+filters.map(function(f){
+    var n=S.preorders.filter(function(r){return queueMatch(r,f[0])}).length;
+    return '<button class="chip '+(queueFilter===f[0]?'on':'')+'" onclick="queueFilter=\''+f[0]+'\';render()">'+f[1]+' '+n+'</button>'}).join('')+'</div>'+
     (list.length?list.map(function(r){var o=orderById(r.order_id);
+      var kind=r.kind||'預購製作';
+      var st=r.status==='waiting'?(o.delivery_method==='自取'?'待自取':'待寄送'):STATUS[r.status];
+      var btns='';
+      if(r.status==='pending')btns+='<button class="btn btnS" onclick="setPre('+r.id+',\'making\')">開始製作</button>';
+      if(r.status==='making')btns+='<button class="btn btnS" onclick="setPre('+r.id+',\'done\')">製作完成</button>';
+      if(r.status==='waiting'||r.status==='done')
+        btns+='<button class="btn btnS" onclick="setPre('+r.id+',\''+(o.delivery_method==='自取'?'picked':'shipped')+'\')">'+(o.delivery_method==='自取'?'已自取':'已寄出')+'</button>';
+      if(o.paid===false&&['shipped','picked','cancelled'].indexOf(r.status)<0)
+        btns+='<button class="btn2 btnS" onclick="markPaid('+r.order_id+')">完成付款</button>';
       return '<div class="card"><div class="row"><b style="font-size:22px">#'+r.queue_no+'</b>'+
       '<span class="grow">'+esc(r.category)+' '+esc(r.pattern)+' '+esc(r.size)+' ×'+r.qty+'<br>'+
       '<span class="muted">訂單 #'+r.order_id+'・'+esc(o.channel||'')+'・'+esc(o.payment||'')+'・'+money(r.total)+'</span></span>'+
-      '<span class="tag">'+STATUS[r.status]+'</span></div>'+
-      (o.delivery_method==='自取'?'<span class="tag self">取貨方式：自取（現場交貨）</span>':'')+
+      '<span class="tag">'+st+'</span></div>'+
+      '<span class="tag pre">'+kind+'</span> '+
+      (o.paid===false?'<span class="tag self">未付款</span>':'<span class="tag">已付款</span>')+
       '<div class="muted">收件：'+esc(o.customer_name||'未填')+' '+esc(o.customer_phone||'')+' '+esc(o.customer_address||'')+' '+esc(o.customer_note||'')+'</div>'+
-      '<div class="row" style="flex-wrap:wrap">'+
-      ['pending','making','done','shipped','picked'].map(function(st){
-        return '<button class="btn2 btnS" onclick="setPre('+r.id+',\''+st+'\')">'+STATUS[st]+'</button>'}).join('')+
+      '<div class="row" style="flex-wrap:wrap">'+btns+
       '<button class="btn2 btnS" onclick="editCustomer('+r.order_id+')">收件資訊</button>'+
-      '<button class="btn2 btnS danger" onclick="if(confirm(\'取消這筆排單？對應預購銷售會作廢\'))setPre('+r.id+',\'cancelled\')">取消排單</button>'+
-      '</div></div>'}).join(''):'<div class="card muted">目前沒有排單。</div>');
+      (['shipped','picked','cancelled'].indexOf(r.status)<0?
+        '<button class="btn2 btnS danger" onclick="if(confirm(\'取消這筆？對應銷售會作廢\'))setPre('+r.id+',\'cancelled\')">取消</button>':'')+
+      '</div></div>'}).join(''):'<div class="card muted">目前沒有符合的待處理訂單。</div>');
 }
+function markPaid(orderId){call('markPaid',orderId).then(function(){toast('已完成付款');return reload()}).catch(function(e){toast(e.message)})}
 function setPre(id,st){call('setPreorderStatus',id,st).then(reload).catch(function(e){toast(e.message)})}
 function editCustomer(orderId){var o=orderById(orderId);
   openModal('<h3>收件資訊（訂單 #'+orderId+'）</h3>'+

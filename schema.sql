@@ -103,6 +103,8 @@ create table if not exists public.orders (
   customer_address text not null default '',
   customer_note    text not null default '',
   note             text not null default '',
+  paid             boolean not null default true,
+  paid_at          timestamptz,
   settlement_id    bigint references public.settlements(id)
 );
 
@@ -137,8 +139,10 @@ create table if not exists public.preorders (
   size          text not null default '',
   qty           integer not null check (qty > 0),
   total         numeric(12,2) not null default 0,
+  kind          text not null default '預購製作'
+                check (kind in ('預購製作','現貨寄送','現貨自取')),
   status        text not null default 'pending'
-                check (status in ('pending','making','done','shipped','picked','cancelled')),
+                check (status in ('pending','making','done','waiting','shipped','picked','cancelled')),
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now()
 );
@@ -378,13 +382,15 @@ begin
 
   insert into public.orders (channel, payment, delivery_method, subtotal, discount,
       shipping_fee, total, status, operator_email, operator_name,
-      customer_name, customer_phone, customer_address, customer_note, note)
+      customer_name, customer_phone, customer_address, customer_note, note, paid, paid_at)
   values (coalesce(payload ->> 'channel', '市集'), coalesce(payload ->> 'payment', '現金'),
       delivery, subtotal, discount, shipping, goods + shipping, 'active',
       me.email, me.name,
       coalesce(payload ->> 'customerName', ''), coalesce(payload ->> 'customerPhone', ''),
       coalesce(payload ->> 'customerAddress', ''), coalesce(payload ->> 'customerNote', ''),
-      coalesce(payload ->> 'note', ''))
+      coalesce(payload ->> 'note', ''),
+      coalesce((payload ->> 'paid')::boolean, true),
+      case when coalesce((payload ->> 'paid')::boolean, true) then now() end)
   returning id into new_order;
 
   i := 0;
@@ -399,6 +405,16 @@ begin
     returning id into new_item;
 
     if line ->> 'fulfillment' = '現貨' then
+      if coalesce(payload ->> 'channel', '市集') = 'IG私訊訂購'
+         and delivery in ('寄送','自取') then
+        insert into public.preorders (order_id, order_item_id, product_id, category,
+            pattern, size, qty, total, kind, status)
+        values (new_order, new_item, prod.id, prod.category, prod.pattern, prod.size,
+            (line ->> 'qty')::integer, amounts[i] - alloc[i],
+            case when delivery = '寄送' then '現貨寄送' else '現貨自取' end, 'waiting')
+        returning queue_no into qno;
+        queue_nos := queue_nos || qno;
+      end if;
       update public.products
          set stock = stock - (line ->> 'qty')::integer, updated_at = now()
        where id = prod.id returning stock into after_stock;
@@ -518,6 +534,15 @@ begin
     customer_address = coalesce(fields ->> 'customerAddress', ''),
     customer_note    = coalesce(fields ->> 'customerNote', '')
   where id = p_order_id;
+  if not found then raise exception '找不到訂單'; end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.mark_paid(p_order_id bigint)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  perform public.require_staff();
+  update public.orders set paid = true, paid_at = now() where id = p_order_id;
   if not found then raise exception '找不到訂單'; end if;
   return jsonb_build_object('ok', true);
 end $$;
@@ -681,7 +706,7 @@ begin
          coalesce(array_agg(id), '{}')
     into revenue, ship_rev, order_ids
     from public.orders
-   where status = 'active' and settlement_id is null
+   where status = 'active' and paid and settlement_id is null
      and (p_start is null or (created_at at time zone 'Asia/Taipei')::date >= p_start)
      and (p_end   is null or (created_at at time zone 'Asia/Taipei')::date <= p_end);
 
@@ -790,7 +815,7 @@ declare f text;
 begin
   foreach f in array array[
     'checkout(jsonb)','void_order_item(bigint)','void_order(bigint)',
-    'set_preorder_status(bigint,text)','update_customer(bigint,jsonb)',
+    'set_preorder_status(bigint,text)','update_customer(bigint,jsonb)','mark_paid(bigint)',
     'adjust_stock(bigint,text,integer,text)','add_product(jsonb)','update_product(jsonb)',
     'set_category_prices(text,jsonb,boolean)','upload_photo(text,text,text)',
     'delete_photo(text,text)','save_expense(jsonb)','delete_expense(bigint)',
