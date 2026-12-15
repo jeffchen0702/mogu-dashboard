@@ -244,6 +244,16 @@ function render(){
   ({home:vHome,sell:vSell,queue:vQueue,stock:vStock,records:vRecords,split:vSplit,more:vMore}[tab]||vHome)();
   renderCartBar();
 }
+var salesRanks={};
+function showRank(title){
+  var rank=salesRanks[title]||[];
+  openModal('<h3>'+esc(title)+'・銷量排行</h3>'+
+    (rank.length?rank.map(function(r,i){
+      return '<div class="row" style="padding:8px 0;border-bottom:1px dashed #e8d5c0">'+
+        '<b style="width:34px">'+(i+1)+'.</b><span class="grow">'+esc(r[0])+'</span><b>'+r[1]+' 件</b></div>'}).join('')
+    :'<div class="muted">還沒有售出紀錄</div>')+
+    '<button class="btn2" style="width:100%;margin-top:14px" onclick="closeModal()">關閉</button>');
+}
 function salesCard(title,orders){
   var rev=orders.reduce(function(a,o){return a+ +o.total},0);
   var cash=orders.filter(function(o){return o.payment==='現金'}).reduce(function(a,o){return a+ +o.total},0);
@@ -253,12 +263,13 @@ function salesCard(title,orders){
   S.orderItems.forEach(function(i){if(!ids[i.order_id]||i.status!=='active')return;
     byCat[i.category]=(byCat[i.category]||0)+ +i.qty;
     var k=i.category+' '+i.pattern;byPat[k]=(byPat[k]||0)+ +i.qty;});
-  var top=function(m){var k=Object.keys(m).sort(function(a,b){return m[b]-m[a]})[0];
-    return k?esc(k)+'（'+m[k]+' 件）':'—'};
-  return '<div class="card"><div class="muted">'+title+'（'+orders.length+' 筆）</div>'+
+  var rank=Object.keys(byPat).sort(function(a,b){return byPat[b]-byPat[a]})
+    .map(function(k){return [k,byPat[k]]});
+  salesRanks[title]=rank;
+  return '<div class="card" onclick="showRank(\''+title+'\')" style="cursor:pointer"><div class="muted">'+title+'（'+orders.length+' 筆）›</div>'+
     '<div class="big">'+money(rev)+'</div>'+
     '<div>現金 '+money(cash)+'・轉帳 '+money(tran)+'</div>'+
-    '<div class="muted">熱賣品項：'+top(byCat)+'<br>熱賣花色：'+top(byPat)+'</div></div>';
+    '<div class="muted">點進去看銷量排行</div></div>';
 }
 function vHome(){
   var dayKey=function(d){return new Date(d).toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'})};
