@@ -362,6 +362,8 @@ begin
                            where l ->> 'fulfillment' = '預購')
          then '現場帶走' else '寄送' end);
   shipping := case
+    when coalesce(payload ->> 'channel', '市集') = 'IG私訊訂購' and delivery = '自取'
+      then 0
     when exists (select 1 from jsonb_array_elements(lines) l
                   where l ->> 'fulfillment' = '預購')
       then public.setting_num('shipping_fee', 45)
@@ -454,7 +456,12 @@ begin
          coalesce(sum(discount),0), count(*)
     into goods, sub, disc, cnt
     from public.order_items where order_id = p_order_id and status = 'active';
-  ship := public.shipping_for(o.delivery_method, goods);
+  ship := case when o.channel = 'IG私訊訂購' and o.delivery_method = '自取' then 0
+               when exists (select 1 from public.order_items
+                             where order_id = p_order_id and status = 'active'
+                               and fulfillment = '預購')
+               then public.setting_num('shipping_fee', 45)
+               else public.shipping_for(o.delivery_method, goods) end;
   update public.orders
      set subtotal = sub, discount = disc, shipping_fee = ship,
          total = goods + ship, status = case when cnt > 0 then 'active' else 'void' end

@@ -326,9 +326,10 @@ function updShip(){
   var goods=cartTotal()-Math.min(+($('co_discount')?$('co_discount').value:0)||0,cartTotal());
   var d=$('co_delivery').value,s=S.settings;
   var hasPre=cart.some(function(l){return l.fulfillment==='預購'});
-  var ship=hasPre?+s.shipping_fee:(d==='寄送'?(goods>=s.free_shipping_threshold?0:+s.shipping_fee):0);
+  var igPickup=$('co_channel').value==='IG私訊訂購'&&d==='自取';
+  var ship=igPickup?0:(hasPre?+s.shipping_fee:(d==='寄送'?(goods>=s.free_shipping_threshold?0:+s.shipping_fee):0));
   $('shipinfo').innerHTML='<div class="card" style="margin:8px 0">商品 '+money(goods)+'・運費 '+
-    (hasPre?money(ship)+'（含預購商品）':(d==='寄送'?(ship===0?'免運（滿 '+s.free_shipping_threshold+'）':money(ship)+'（還差 '+money(s.free_shipping_threshold-goods)+' 免運）'):'0（'+d+'）'))+
+    (hasPre&&!igPickup?money(ship)+'（含預購商品）':(d==='寄送'?(ship===0?'免運（滿 '+s.free_shipping_threshold+'）':money(ship)+'（還差 '+money(s.free_shipping_threshold-goods)+' 免運）'):'0（'+d+'）'))+
     '<div class="big">應收 '+money(goods+ship)+'</div></div>';
 }
 function cartQty(i,d){cart[i].qty+=d;if(cart[i].qty<=0)cart.splice(i,1);
