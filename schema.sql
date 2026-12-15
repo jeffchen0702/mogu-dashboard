@@ -361,7 +361,11 @@ begin
           and not exists (select 1 from jsonb_array_elements(lines) l
                            where l ->> 'fulfillment' = '預購')
          then '現場帶走' else '寄送' end);
-  shipping := public.shipping_for(delivery, goods);
+  shipping := case
+    when exists (select 1 from jsonb_array_elements(lines) l
+                  where l ->> 'fulfillment' = '預購')
+      then public.setting_num('shipping_fee', 45)
+    else public.shipping_for(delivery, goods) end;
 
   -- 折扣依各列金額比例分攤（最大餘數法，合計精確）
   alloc := array_fill(0::numeric, array[array_length(amounts, 1)]);
