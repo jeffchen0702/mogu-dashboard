@@ -139,7 +139,7 @@ function getState(){
     var settings={free_shipping_threshold:1500,shipping_fee:45,hat_fee:180};
     a[8].forEach(function(r){settings[r.key]=isNaN(Number(r.value))?r.value:Number(r.value)});
     return {user:me,settings:settings,
-      categories:['漁夫帽','棒球帽','翻翻三角巾','小花領圍兜','飛行帽','魔法圍巾','配件'],
+      categories:['漁夫帽','棒球帽','翻翻三角巾','小花領圍兜','飛行帽','魔法圍巾','配件','選物'],
       products:norm(a[0]),categoryPrices:norm(a[1]),orders:norm(a[2]),
       orderItems:norm(a[3]),preorders:norm(a[4]),expenses:norm(a[5]),
       settlements:norm(a[6]),movements:norm(a[7]),staff:norm(a[10]),photos:norm(a[9])};
@@ -476,13 +476,24 @@ function addProductForm(){
   '<label>花色名稱</label><input id="np_pattern"><label>成本（每件）</label><input id="np_cost" type="number" value="0">'+
   '<label>安全庫存</label><input id="np_safety" type="number" value="0"><div id="np_sizes"></div>'+
   '<button class="btn" style="width:100%" onclick="doAddProduct()">新增</button>');npSizes();}
+function npRow(){return '<div class="row np_row"><input class="grow np_size" placeholder="尺寸（自由填寫）">'+
+  '<span class="muted">售價</span><input style="width:90px" class="np_price" type="number" placeholder="自由填寫">'+
+  '<span class="muted">庫存</span><input style="width:70px" class="np_stock" type="number" value="0"></div>'}
+function npAddRow(){$('np_rows').insertAdjacentHTML('beforeend',npRow())}
 function npSizes(){var c=$('np_cat').value;
+  if(c==='選物'){$('np_sizes').innerHTML='<div class="muted">選物尺寸與售價自由填寫，可加多列不同尺寸</div><div id="np_rows">'+npRow()+'</div>'+
+    '<button class="btn2 btnS" onclick="npAddRow()">＋加一個尺寸</button>';return}
   $('np_sizes').innerHTML=sizesOf(c).map(function(r){
     return '<div class="row"><b class="grow">'+r.size+'</b><span class="muted">售價</span>'+
     '<input style="width:90px" id="np_price_'+r.size+'" type="number" value="'+r.price+'">'+
     '<span class="muted">庫存</span><input style="width:70px" id="np_stock_'+r.size+'" type="number" value="0"></div>'}).join('');}
 function doAddProduct(){var c=$('np_cat').value;
-  var sizes=sizesOf(c).map(function(r){return{size:r.size,price:+$('np_price_'+r.size).value||0,
+  var sizes;
+  if(c==='選物'){sizes=[].map.call(document.querySelectorAll('.np_row'),function(row){
+    return{size:row.querySelector('.np_size').value.trim()||'單一尺寸',
+      price:+row.querySelector('.np_price').value||0,
+      stock:+row.querySelector('.np_stock').value||0}});}
+  else sizes=sizesOf(c).map(function(r){return{size:r.size,price:+$('np_price_'+r.size).value||0,
     stock:+$('np_stock_'+r.size).value||0}});
   call('addProduct',{category:c,pattern:$('np_pattern').value,cost:+$('np_cost').value||0,
     safetyStock:+$('np_safety').value||0,sizes:sizes})
@@ -617,6 +628,7 @@ function vMore(){
 }
 function priceEditor(){
   $('price_editor').innerHTML=S.categories.map(function(c){
+    if(c==='選物')return '<b>選物</b><div class="muted">尺寸與售價在新增／編輯商品時自由填寫</div><hr>';
     return '<b>'+c+'</b>'+sizesOf(c).map(function(r){
       return '<div class="row"><span class="grow">'+r.size+'</span>'+
       '<input style="width:100px" type="number" id="cp_'+c+'_'+r.size+'" value="'+r.price+'"></div>'}).join('')+
