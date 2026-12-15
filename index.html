@@ -275,6 +275,16 @@ function salesCard(title,orders){
     '<div>現金 '+money(cash)+'・轉帳 '+money(tran)+'</div>'+
     '<div class="muted">點進去看銷量排行</div></div>';
 }
+function editAnn(){
+  openModal('<h3>編輯公告</h3><textarea id="ann_text" rows="5" style="width:100%">'+esc(S.settings.announcement||'')+'</textarea>'+
+  '<button class="btn" style="width:100%;margin-top:12px" onclick="saveAnn()">儲存公告</button>');
+}
+function saveAnn(){
+  sb.from('settings').upsert({key:'announcement',value:$('ann_text').value},{onConflict:'key'})
+  .then(function(r){if(r.error)throw new Error(r.error.message);
+    closeModal();toast('公告已更新');return reload()})
+  .catch(function(e){toast(e.message)});
+}
 function vHome(){
   var dayKey=function(d){return new Date(d).toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'})};
   var today=dayKey(new Date()),month=today.slice(0,7);
@@ -286,7 +296,12 @@ function vHome(){
   marketDates.sort().reverse();marketDates=marketDates.slice(0,3);
   var stock=activeProducts().reduce(function(a,p){return a+ +p.stock},0);
   var pending=Object.keys(S.preorders.filter(function(r){return['pending','making','waiting','done'].indexOf(r.status)>=0}).reduce(function(a,r){a[r.order_id]=1;return a},{})).length;
+  var ann=S.settings.announcement||'';
   $('app').innerHTML=
+    '<div class="card" style="background:#fff3d6;border:1px solid #f0d9a0">'+
+    '<div class="row" style="justify-content:space-between"><b>📢 公告欄</b>'+
+    (isOwner()?'<button class="btn2 btnS" onclick="editAnn()">編輯</button>':'')+'</div>'+
+    '<div style="white-space:pre-wrap;margin-top:6px">'+(ann?esc(ann):'<span class="muted">目前沒有公告</span>')+'</div></div>'+
     salesCard('本月線上銷售（IG）',igMonth)+
     (marketDates.length?marketDates.map(function(d){
       var p=d.split('-');
