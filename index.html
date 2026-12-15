@@ -244,16 +244,34 @@ function render(){
   ({home:vHome,sell:vSell,queue:vQueue,stock:vStock,records:vRecords,split:vSplit,more:vMore}[tab]||vHome)();
   renderCartBar();
 }
+function salesCard(title,orders){
+  var rev=orders.reduce(function(a,o){return a+ +o.total},0);
+  var cash=orders.filter(function(o){return o.payment==='現金'}).reduce(function(a,o){return a+ +o.total},0);
+  var tran=orders.filter(function(o){return o.payment==='轉帳'}).reduce(function(a,o){return a+ +o.total},0);
+  var ids={};orders.forEach(function(o){ids[o.id]=1});
+  var byCat={},byPat={};
+  S.orderItems.forEach(function(i){if(!ids[i.order_id]||i.status!=='active')return;
+    byCat[i.category]=(byCat[i.category]||0)+ +i.qty;
+    var k=i.category+' '+i.pattern;byPat[k]=(byPat[k]||0)+ +i.qty;});
+  var top=function(m){var k=Object.keys(m).sort(function(a,b){return m[b]-m[a]})[0];
+    return k?esc(k)+'（'+m[k]+' 件）':'—'};
+  return '<div class="card"><div class="muted">'+title+'（'+orders.length+' 筆）</div>'+
+    '<div class="big">'+money(rev)+'</div>'+
+    '<div>現金 '+money(cash)+'・轉帳 '+money(tran)+'</div>'+
+    '<div class="muted">熱賣品項：'+top(byCat)+'<br>熱賣花色：'+top(byPat)+'</div></div>';
+}
 function vHome(){
-  var key=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'});
-  var t=S.orders.filter(function(o){return o.status==='active'&&o.paid!==false&&
-    new Date(o.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'})===key});
-  var rev=t.reduce(function(a,o){return a+ +o.total},0);
-  var ship=t.reduce(function(a,o){return a+ +o.shipping_fee},0);
+  var dayKey=function(d){return new Date(d).toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'})};
+  var today=dayKey(new Date()),month=today.slice(0,7);
+  var paid=S.orders.filter(function(o){return o.status==='active'&&o.paid!==false});
+  var igMonth=paid.filter(function(o){return o.channel==='IG私訊訂購'&&dayKey(o.created_at).slice(0,7)===month});
+  var marketToday=paid.filter(function(o){return o.channel==='市集'&&dayKey(o.created_at)===today});
   var stock=activeProducts().reduce(function(a,p){return a+ +p.stock},0);
-  $('app').innerHTML='<div class="card"><div class="muted">今日營收（'+t.length+' 筆，含運費 '+money(ship)+'）</div>'+
-    '<div class="big">'+money(rev)+'</div><div class="muted">總庫存 '+stock+' 件・待處理排單 '+
-    Object.keys(S.preorders.filter(function(r){return['pending','making','waiting','done'].indexOf(r.status)>=0}).reduce(function(a,r){a[r.order_id]=1;return a},{})).length+' 筆</div></div>'+
+  var pending=Object.keys(S.preorders.filter(function(r){return['pending','making','waiting','done'].indexOf(r.status)>=0}).reduce(function(a,r){a[r.order_id]=1;return a},{})).length;
+  $('app').innerHTML=
+    salesCard('本月線上銷售（IG）',igMonth)+
+    salesCard('今日市集銷售',marketToday)+
+    '<div class="card muted">總庫存 '+stock+' 件・待處理排單 '+pending+' 筆</div>'+
     '<button class="btn" style="width:100%" onclick="tab=\'sell\';render()">開始銷售</button>';
 }
 function vSell(){
