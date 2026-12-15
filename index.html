@@ -359,12 +359,18 @@ function queueMatch(r,f){var o=orderById(r.order_id);
   return true}
 function vQueue(){
   var filters=[['todo','全部待處理'],['making','待製作'],['ship','待寄送'],['pickup','待自取'],['unpaid','未付款'],['done','已結單']];
-  var groups={},ids=[];
+  var groups={},ids=[],qual={};
+  S.preorders.forEach(function(r){if(queueMatch(r,queueFilter))qual[r.order_id]=1});
+  if(queueFilter==='done')S.preorders.forEach(function(r){
+    if(['pending','making','waiting','done'].indexOf(r.status)>=0)delete qual[r.order_id]});
   S.preorders.slice().sort(function(a,b){return a.queue_no-b.queue_no}).forEach(function(r){
-    if(!queueMatch(r,queueFilter))return;
+    if(!qual[r.order_id])return;
+    if(queueFilter!=='done'&&r.status==='cancelled')return;
     if(!groups[r.order_id]){groups[r.order_id]=[];ids.push(r.order_id)}
     groups[r.order_id].push(r)});
-  var cnt=function(f){var seen={};S.preorders.forEach(function(r){if(queueMatch(r,f))seen[r.order_id]=1});return Object.keys(seen).length};
+  var cnt=function(f){var seen={};S.preorders.forEach(function(r){if(queueMatch(r,f))seen[r.order_id]=1});
+    if(f==='done')S.preorders.forEach(function(r){if(['pending','making','waiting','done'].indexOf(r.status)>=0)delete seen[r.order_id]});
+    return Object.keys(seen).length};
   $('app').innerHTML='<div class="chips">'+filters.map(function(f){
     return '<button class="chip '+(queueFilter===f[0]?'on':'')+'" onclick="queueFilter=\''+f[0]+'\';render()">'+f[1]+' '+cnt(f[0])+'</button>'}).join('')+'</div>'+
     (ids.length?ids.map(function(oid){
