@@ -481,7 +481,7 @@ function npRow(){return '<div class="row np_row"><input class="grow np_size" pla
   '<span class="muted">庫存</span><input style="width:70px" class="np_stock" type="number" value="0"></div>'}
 function npAddRow(){$('np_rows').insertAdjacentHTML('beforeend',npRow())}
 function npSizes(){var c=$('np_cat').value;
-  if(c==='選物'){$('np_sizes').innerHTML='<div class="muted">選物尺寸與售價自由填寫，可加多列不同尺寸</div><div id="np_rows">'+npRow()+'</div>'+
+  if(c==='選物'){$('np_sizes').innerHTML='<div class="muted">可加多列不同尺寸/顏色</div><div id="np_rows">'+npRow()+'</div>'+
     '<button class="btn2 btnS" onclick="npAddRow()">＋加一個尺寸/顏色</button>';return}
   $('np_sizes').innerHTML=sizesOf(c).map(function(r){
     return '<div class="row"><b class="grow">'+r.size+'</b><span class="muted">售價</span>'+
@@ -501,7 +501,7 @@ function doAddProduct(){var c=$('np_cat').value;
 function editProductForm(id){var p=S.products.filter(function(x){return x.id===id})[0];
   openModal('<h3>編輯商品</h3><label>品項</label><select id="ep_cat">'+opts(S.categories,p.category)+'</select>'+
   '<label>花色</label><input id="ep_pattern" value="'+esc(p.pattern)+'">'+
-  '<label>尺寸</label><input id="ep_size" value="'+esc(p.size)+'">'+
+  '<label>'+(p.category==='選物'?'尺寸/顏色':'尺寸')+'</label><input id="ep_size" value="'+esc(p.size)+'">'+
   '<label>售價</label><input id="ep_price" type="number" value="'+p.price+'">'+
   '<label>成本</label><input id="ep_cost" type="number" value="'+p.cost+'">'+
   '<label>安全庫存</label><input id="ep_safety" type="number" value="'+p.safety_stock+'">'+
@@ -628,7 +628,7 @@ function vMore(){
 }
 function priceEditor(){
   $('price_editor').innerHTML=S.categories.map(function(c){
-    if(c==='選物')return '<b>選物</b><div class="muted">尺寸與售價在新增／編輯商品時自由填寫</div><hr>';
+    if(c==='選物')return '<b>選物</b><div class="muted">售價在新增／編輯商品時填寫</div><hr>';
     return '<b>'+c+'</b>'+sizesOf(c).map(function(r){
       return '<div class="row"><span class="grow">'+r.size+'</span>'+
       '<input style="width:100px" type="number" id="cp_'+c+'_'+r.size+'" value="'+r.price+'"></div>'}).join('')+
