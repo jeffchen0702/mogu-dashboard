@@ -366,6 +366,7 @@ begin
       then 0
     when exists (select 1 from jsonb_array_elements(lines) l
                   where l ->> 'fulfillment' = '預購')
+         and goods < public.setting_num('free_shipping_threshold', 1500)
       then public.setting_num('shipping_fee', 45)
     else public.shipping_for(delivery, goods) end;
 
@@ -460,6 +461,7 @@ begin
                when exists (select 1 from public.order_items
                              where order_id = p_order_id and status = 'active'
                                and fulfillment = '預購')
+                    and goods < public.setting_num('free_shipping_threshold', 1500)
                then public.setting_num('shipping_fee', 45)
                else public.shipping_for(o.delivery_method, goods) end;
   update public.orders
