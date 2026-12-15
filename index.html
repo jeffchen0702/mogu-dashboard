@@ -385,11 +385,12 @@ function vQueue(){
           (btns?'<div class="row" style="flex-wrap:wrap">'+btns+'</div>':'')+'</div>';
       }).join('');
       return '<div class="card">'+
-        '<div class="row" style="justify-content:space-between;align-items:baseline"><b style="font-size:20px">訂單 #'+oid+'</b>'+
+        '<div class="row" style="justify-content:space-between;align-items:baseline"><span><b style="font-size:20px">訂單 #'+oid+'</b>'+
+        (o.customer_note?' <span style="display:inline-block;background:#ffe9b8;color:#7a4a00;font-weight:700;font-size:16px;padding:3px 10px;border-radius:999px;vertical-align:2px">📌 '+esc(o.customer_note)+'</span>':'')+'</span>'+
         '<span class="muted">'+items.length+' 件 · '+money(o.total||0)+'</span></div>'+
         '<div class="muted">'+esc(o.channel||'')+'・'+esc(o.payment||'')+'・'+esc(o.delivery_method||'')+' '+
         (o.paid===false?'<span class="tag self">未付款</span>':'<span class="tag">已付款</span>')+'</div>'+
-        '<div class="muted">收件：'+esc(o.customer_name||'未填')+' '+esc(o.customer_phone||'')+' '+esc(o.customer_address||'')+' '+esc(o.customer_note||'')+'</div>'+
+        '<div class="muted">收件：'+esc(o.customer_name||'未填')+' '+esc(o.customer_phone||'')+' '+esc(o.customer_address||'')+'</div>'+
         rows+
         (anyOpen?'<div class="row" style="flex-wrap:wrap;margin-top:10px">'+
           (o.paid===false?'<button class="btn btnS" onclick="markPaid('+oid+')">完成付款</button>':'')+
