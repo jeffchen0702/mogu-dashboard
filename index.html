@@ -164,7 +164,8 @@ function showLogin(msg){
     (msg?'<p class="danger">'+esc(msg)+'</p>':'')+
     '<label>Email（需在白名單內）</label><input id="login_email" type="email" placeholder="you@example.com">'+
     '<label>密碼（已設定過密碼的人用這個登入，主畫面 App 也適用）</label><input id="login_pw" type="password" placeholder="密碼">'+
-    '<button class="btn" style="width:100%" onclick="passwordLogin()">用密碼登入</button>'+
+    '<button class="btn" style="width:100%" onclick="googleLogin()">用 Google 帳號登入</button>'+
+    '<button class="btn2" style="width:100%;margin-top:8px" onclick="passwordLogin()">用密碼登入</button>'+
     '<button class="btn2" style="width:100%;margin-top:8px" onclick="sendMagicLink()">寄登入連結到信箱（第一次登入用）</button>'+
     '<p class="muted">第一次先用信箱連結登入，再到「更多」設定密碼；之後在主畫面 App 用密碼登入一次，就會保持登入、打開直接用。</p></div>';
 }
@@ -179,6 +180,11 @@ function sendMagicLink(){
   .catch(function(e){toast(e.message)});
 }
 function signOut(){sb.auth.signOut().then(function(){location.reload()})}
+function googleLogin(){
+  sb.auth.signInWithOAuth({provider:'google',
+    options:{redirectTo:location.href.split('#')[0]}})
+  .then(function(r){if(r.error)throw r.error;})
+  .catch(function(e){toast('Google 登入失敗：'+e.message)});}
 function passwordLogin(){
   var email=$('login_email').value.trim().toLowerCase(),pw=$('login_pw').value;
   if(!email||!pw){toast('請填 Email 和密碼');return}
