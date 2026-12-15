@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOGU 庫存銷售儀表板（GitHub 試用版）</title>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:#faf7f2;color:#2b2620;padding-bottom:150px}
+header{position:sticky;top:0;background:#fff;border-bottom:1px solid #e8e0d4;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;z-index:5}
+header b{font-size:18px}.muted{color:#8a7f6d;font-size:13px}
+main{padding:12px;max-width:900px;margin:auto}
+.card{background:#fff;border:1px solid #e8e0d4;border-radius:14px;padding:14px;margin-bottom:12px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px}
+.chip{flex:0 0 auto;border:1px solid #d8cdbb;background:#fff;border-radius:999px;padding:11px 16px;font-size:16px;min-height:46px}
+.chip.on{background:#b4653a;color:#fff;border-color:#b4653a}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.prod{background:#fff;border:1px solid #e8e0d4;border-radius:14px;padding:10px}
+.prod img{width:100%;height:90px;object-fit:cover;border-radius:10px}
+.sw{height:90px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;padding:6px;text-align:center}
+.sizes{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.size{border:1px solid #d8cdbb;background:#fff;border-radius:10px;padding:10px 13px;font-size:15px;min-height:44px}
+.size.on{background:#2b2620;color:#fff}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0}.grow{flex:1}
+button{cursor:pointer}.btn{background:#b4653a;color:#fff;border:0;border-radius:10px;padding:11px 14px;font-size:16px}
+.btn2{background:#fff;border:1px solid #d8cdbb;border-radius:10px;padding:10px 12px;font-size:15px}
+.btnS{padding:10px 13px;font-size:15px;border-radius:10px;min-height:44px}
+.danger{color:#b3261e}
+input,select,textarea{width:100%;padding:10px;border:1px solid #d8cdbb;border-radius:10px;font-size:16px;margin:4px 0 10px;background:#fff}
+label{font-size:13px;color:#8a7f6d}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e8e0d4;display:flex;z-index:6;padding:6px 4px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(43,38,32,.08)}
+nav button{flex:1;background:none;border:0;border-radius:14px;padding:8px 2px 7px;min-height:64px;font-size:15px;line-height:1.25;color:#8a7f6d;position:relative;-webkit-tap-highlight-color:transparent}
+nav button .ic{display:block;font-size:24px;line-height:1.15}
+nav button.on{color:#b4653a;font-weight:700;background:#f7ead9}
+nav button .bdg{position:absolute;top:4px;right:calc(50% - 24px);background:#b3261e;color:#fff;border-radius:999px;min-width:20px;height:20px;line-height:20px;font-size:12px;font-weight:700;padding:0 5px}
+#cartbar{position:fixed;bottom:calc(78px + env(safe-area-inset-bottom));left:0;right:0;background:#2b2620;color:#fff;padding:12px 14px;display:none;justify-content:space-between;align-items:center;z-index:6}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:10}
+.sheet{background:#fff;width:100%;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px}
+@media(min-width:700px){.modal{align-items:center;justify-content:center}.sheet{max-width:560px;border-radius:18px}}
+.tag{display:inline-block;background:#f1e7da;border-radius:6px;padding:2px 7px;font-size:12px;margin-right:4px}
+.tag.pre{background:#fde8d7}.tag.self{background:#ffe1a8;font-weight:700}
+.big{font-size:28px;font-weight:800}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 4px;border-bottom:1px solid #eee;text-align:left}
+#toast{position:fixed;top:60px;left:50%;transform:translateX(-50%);background:#2b2620;color:#fff;padding:10px 16px;border-radius:999px;display:none;z-index:20;max-width:92vw;text-align:center}
+</style>
+<style>
+body{background:linear-gradient(180deg,#f8f1e6,#f3ead9);color:#33291f}
+header{background:rgba(255,253,249,.92);backdrop-filter:blur(10px);border-bottom:0;box-shadow:0 2px 14px rgba(120,85,50,.08);padding:14px 16px}
+header b{font-size:20px;color:#a8562f;letter-spacing:.5px}
+main{padding:14px 14px 20px}
+h3{margin:4px 2px 12px;font-size:17px}
+.card{background:#fffdf9;border:0;border-radius:20px;padding:16px;box-shadow:0 4px 18px rgba(120,85,50,.09)}
+.chips{gap:9px;padding:6px 2px 14px}
+.chip{border:0;background:#fffdf9;border-radius:999px;box-shadow:0 2px 8px rgba(120,85,50,.10);font-weight:600;color:#6d5c49}
+.chip.on{background:linear-gradient(135deg,#c96f43,#a8562f);color:#fff}
+.grid{gap:12px}
+.prod{background:#fffdf9;border:0;border-radius:20px;padding:12px;box-shadow:0 4px 16px rgba(120,85,50,.09)}
+.prod img,.sw{height:110px;border-radius:14px}
+.size{border:1px solid #e7dbc8;background:#fffaf3;border-radius:999px;font-weight:600}
+.size.on{background:#33291f;color:#fff;border-color:#33291f}
+.btn{background:linear-gradient(135deg,#c96f43,#a8562f);border-radius:14px;padding:13px 16px;font-weight:700;box-shadow:0 4px 12px rgba(168,86,47,.30)}
+.btn2{background:#fffdf9;border:1px solid #e7dbc8;border-radius:14px;font-weight:600;color:#6d5c49}
+.btn:active,.btn2:active,.chip:active,.size:active,nav button:active{transform:scale(.97)}
+.btn,.btn2,.chip,.size,nav button{transition:transform .08s ease,background .15s ease}
+input,select,textarea{background:#fffaf3;border:1px solid #e7dbc8;border-radius:14px;padding:12px}
+label{font-weight:600}
+nav{background:rgba(255,253,249,.94);backdrop-filter:blur(12px);border-top:0;box-shadow:0 -6px 20px rgba(120,85,50,.12)}
+nav button.on{background:#f3e2cf;color:#a8562f}
+#cartbar{left:12px;right:12px;border-radius:18px;box-shadow:0 8px 24px rgba(51,41,31,.35);padding:12px 14px}
+.sheet{border-radius:24px 24px 0 0;padding:20px;background:#fffdf9}
+@media(min-width:700px){.sheet{border-radius:24px}}
+.tag{border-radius:999px;padding:3px 9px;background:#f3e8d8;font-weight:600}
+.big{font-size:32px;color:#a8562f}
+table{font-size:15px}td,th{padding:9px 4px;border-bottom:1px solid #f0e6d6}
+#toast{box-shadow:0 8px 24px rgba(51,41,31,.35);padding:12px 20px;font-weight:600}
+.muted{color:#97836c}
+</style>
+</head>
+<body>
+<header><b>MOGU 儀表板 <span class="tag">試用版</span></b><span class="muted" id="who"></span></header>
+<main id="app">載入中…</main>
+<div id="cartbar"><span id="cartinfo"></span><button class="btn" onclick="openCheckout()">結帳</button></div>
+<nav id="nav"></nav>
+<div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+<div id="toast"></div>
+<script>
+var S=null, tab='home', cat='漁夫帽', selSize={}, cart=[], viewRole='owner', busy=false, queueFilter='todo', stockQ='', stockCat='全部', stockSize='全部尺寸', stockOnly=false, stockState='';
+var prefs=JSON.parse(localStorage.getItem('moguPrefs')||'{}');
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function money(n){return 'NT$'+Number(n||0).toLocaleString()}
+function toast(m){var t=$('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none'},2800)}
+/* ---------- Supabase 資料層（介面與 Apps Script 版相同：call(fn,...) 回 Promise） ---------- */
+var sb=null, me=null;
+function configReady(){var c=window.MOGU_CONFIG||{};
+  return c.SUPABASE_URL&&c.SUPABASE_ANON_KEY&&
+    c.SUPABASE_URL.indexOf('TODO')<0&&c.SUPABASE_ANON_KEY.indexOf('TODO')<0;}
+function rpc(name,args){return sb.rpc(name,args||{}).then(function(r){
+  if(r.error)throw new Error(r.error.message);return r.data;});}
+var RPC={
+  checkout:function(p){return rpc('checkout',{payload:p})},
+  voidOrderItem:function(id){return rpc('void_order_item',{p_item_id:id})},
+  voidOrder:function(id){return rpc('void_order',{p_order_id:id})},
+  setPreorderStatus:function(id,st){return rpc('set_preorder_status',{p_id:id,p_status:st})},
+  updateCustomer:function(id,f){return rpc('update_customer',{p_order_id:id,fields:f})},
+  adjustStock:function(id,t,q,n){return rpc('adjust_stock',{p_product_id:id,p_type:t,p_qty:q,p_note:n||''})},
+  addProduct:function(p){return rpc('add_product',{payload:p})},
+  updateProduct:function(p){return rpc('update_product',{payload:p})},
+  setCategoryPrices:function(c,pr,a){return rpc('set_category_prices',{p_category:c,prices:pr,apply_to_products:!!a})},
+  uploadPhoto:function(c,p,d){return rpc('upload_photo',{p_category:c,p_pattern:p,p_data:d})},
+  deletePhoto:function(c,p){return rpc('delete_photo',{p_category:c,p_pattern:p})},
+  saveExpense:function(p){return rpc('save_expense',{payload:p})},
+  deleteExpense:function(id){return rpc('delete_expense',{p_id:id})},
+  previewSettlement:function(a,b){return rpc('preview_settlement',{p_start:a||'',p_end:b||''})},
+  createSettlement:function(a,b){return rpc('create_settlement',{p_start:a||'',p_end:b||''})},
+  cancelSettlement:function(id){return rpc('cancel_settlement',{p_id:id})},
+  saveStaff:function(p){return rpc('save_staff',{payload:p})}
+};
+function sel(table,order){var q=sb.from(table).select('*');
+  if(order)q=q.order(order,{ascending:true});
+  return q.then(function(r){if(r.error)throw new Error(r.error.message);return r.data;});}
+function norm(rows){return rows.map(function(r){var o={};
+  Object.keys(r).forEach(function(k){o[k]=r[k]==null?'':r[k]});return o;});}
+function getState(){
+  return Promise.all([
+    sel('products','id'),sel('category_prices'),sel('orders','id'),sel('order_items','id'),
+    sel('preorders','queue_no'),sel('expenses','id'),sel('settlements','id'),
+    sb.from('movements').select('*').order('id',{ascending:false}).limit(200)
+      .then(function(r){if(r.error)throw new Error(r.error.message);
+        return r.data.slice().reverse();}),
+    sel('settings'),sel('photos'),
+    (me.role==='owner'||me.role==='developer')?sel('staff'):Promise.resolve([])
+  ]).then(function(a){
+    var settings={free_shipping_threshold:1500,shipping_fee:45,hat_fee:180};
+    a[8].forEach(function(r){settings[r.key]=isNaN(Number(r.value))?r.value:Number(r.value)});
+    return {user:me,settings:settings,
+      categories:['漁夫帽','棒球帽','翻翻三角巾','小花領圍兜','飛行帽','魔法圍巾','配件'],
+      products:norm(a[0]),categoryPrices:norm(a[1]),orders:norm(a[2]),
+      orderItems:norm(a[3]),preorders:norm(a[4]),expenses:norm(a[5]),
+      settlements:norm(a[6]),movements:norm(a[7]),staff:norm(a[10]),photos:norm(a[9])};
+  });
+}
+function call(fn){var a=[].slice.call(arguments,1);
+  if(busy)return Promise.reject(new Error('處理中，請稍等'));busy=true;
+  var p=(fn==='getState')?getState():RPC[fn].apply(null,a);
+  return p.then(function(v){busy=false;return v},function(e){busy=false;throw e});}
+function reload(){return call('getState').then(function(s){S=s;if(viewRole==='owner'&&s.user.role!=='owner'&&s.user.role!=='developer')viewRole='staff';render()})
+  .catch(function(e){$('app').innerHTML='<div class="card danger">'+esc(e.message)+'</div>'})}
+/* ---------- 登入（Email 魔法連結）與白名單 ---------- */
+function showSetup(){
+  $('nav').innerHTML='';$('who').textContent='';
+  $('app').innerHTML='<div class="card"><h3>尚未完成設定</h3>'+
+    '<p>這是 GitHub Pages + Supabase 試用版，還沒填 Supabase 連線資訊。</p>'+
+    '<p class="muted">請照 README.md 的步驟建立 Supabase 專案、執行 schema.sql 與 seed.sql，'+
+    '再把 Project URL 與 anon public key 填進 config.js 後重新上傳。</p></div>';
+}
+function showLogin(msg){
+  $('nav').innerHTML='';$('who').textContent='';
+  $('app').innerHTML='<div class="card"><h3>登入 MOGU 儀表板</h3>'+
+    (msg?'<p class="danger">'+esc(msg)+'</p>':'')+
+    '<label>Email（需在白名單內）</label><input id="login_email" type="email" placeholder="you@example.com">'+
+    '<button class="btn" style="width:100%" onclick="sendMagicLink()">寄登入連結到信箱</button>'+
+    '<p class="muted">不用密碼：點信裡的連結就會登入。連結只能用一次，過期再寄一次就好。</p></div>';
+}
+function sendMagicLink(){
+  var email=$('login_email').value.trim().toLowerCase();
+  if(!email){toast('請先填 Email');return}
+  sb.auth.signInWithOtp({email:email,
+    options:{emailRedirectTo:location.href.split('#')[0]}})
+  .then(function(r){if(r.error)throw r.error;
+    $('app').innerHTML='<div class="card"><h3>登入連結已寄出</h3>'+
+      '<p>請到 '+esc(email)+' 信箱點連結登入（垃圾信件匣也看一下）。</p></div>';})
+  .catch(function(e){toast(e.message)});
+}
+function signOut(){sb.auth.signOut().then(function(){location.reload()})}
+function boot(){
+  if(!configReady()){showSetup();return}
+  sb=window.supabase.createClient(window.MOGU_CONFIG.SUPABASE_URL,
+                                  window.MOGU_CONFIG.SUPABASE_ANON_KEY);
+  sb.auth.getSession().then(function(r){
+    var session=r.data.session;
+    if(!session){showLogin();return}
+    var email=(session.user.email||'').toLowerCase();
+    return sb.from('staff').select('*').eq('email',email).eq('active',true).maybeSingle()
+    .then(function(q){
+      if(q.error)throw q.error;
+      if(!q.data){showLogin('這個帳號（'+email+'）不在使用名單內，請換白名單 Email 登入。');return}
+      me={email:q.data.email,name:q.data.name||q.data.email,role:q.data.role||'staff'};
+      subscribeRealtime();
+      return reload();
+    });
+  }).catch(function(e){showLogin(e.message)});
+}
+var rtTimer=null;
+function subscribeRealtime(){
+  // 多人同時操作：別人改了庫存/訂單/排單，這邊自動刷新
+  sb.channel('mogu-live')
+    .on('postgres_changes',{event:'*',schema:'public',table:'products'},queueReload)
+    .on('postgres_changes',{event:'*',schema:'public',table:'orders'},queueReload)
+    .on('postgres_changes',{event:'*',schema:'public',table:'preorders'},queueReload)
+    .subscribe();
+}
+function queueReload(){if(busy||!S)return;
+  clearTimeout(rtTimer);rtTimer=setTimeout(function(){if(!busy)reload()},800);}
+function isOwner(){return (S.user.role==='owner'||S.user.role==='developer')&&viewRole==='owner'}
+function activeProducts(){return S.products.filter(function(p){return String(p.archived).toUpperCase()!=='TRUE'})}
+function patterns(c){var m={};activeProducts().filter(function(p){return p.category===c}).forEach(function(p){
+  (m[p.pattern]=m[p.pattern]||[]).push(p)});return m}
+function photoUrl(p){var r=(S.photos||[]).filter(function(x){return x.category===p.category&&x.pattern===p.pattern&&x.data})[0];return r?r.data:''}
+function orderById(id){return S.orders.filter(function(o){return +o.id===+id})[0]||{}}
+var TABS=[['home','首頁','🏠'],['sell','銷售','🛍️'],['queue','排單','📋'],['stock','庫存','📦'],['records','紀錄','🧾'],['split','分帳','💰'],['more','更多','⚙️']];
+function render(){
+  $('who').textContent=S.user.name+(S.user.role==='owner'?'（老闆）':S.user.role==='developer'?'（開發者）':'');
+  var pending=S.preorders.filter(function(r){return['pending','making'].indexOf(r.status)>=0}).length;
+  $('nav').innerHTML=TABS.filter(function(t){return t[0]!=='split'||isOwner()}).map(function(t){
+    return '<button class="'+(tab===t[0]?'on':'')+'" onclick="tab=\''+t[0]+'\';render()"><span class="ic">'+t[2]+'</span>'+t[1]+
+      (t[0]==='queue'&&pending?'<span class="bdg">'+pending+'</span>':'')+'</button>'}).join('');
+  ({home:vHome,sell:vSell,queue:vQueue,stock:vStock,records:vRecords,split:vSplit,more:vMore}[tab]||vHome)();
+  renderCartBar();
+}
+function vHome(){
+  var key=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'});
+  var t=S.orders.filter(function(o){return o.status==='active'&&
+    new Date(o.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'})===key});
+  var rev=t.reduce(function(a,o){return a+ +o.total},0);
+  var ship=t.reduce(function(a,o){return a+ +o.shipping_fee},0);
+  var stock=activeProducts().reduce(function(a,p){return a+ +p.stock},0);
+  $('app').innerHTML='<div class="card"><div class="muted">今日營收（'+t.length+' 筆，含運費 '+money(ship)+'）</div>'+
+    '<div class="big">'+money(rev)+'</div><div class="muted">總庫存 '+stock+' 件・待處理排單 '+
+    S.preorders.filter(function(r){return['pending','making'].indexOf(r.status)>=0}).length+' 筆</div></div>'+
+    '<button class="btn" style="width:100%" onclick="tab=\'sell\';render()">開始銷售</button>';
+}
+function vSell(){
+  var pats=patterns(cat);
+  $('app').innerHTML='<div class="chips">'+S.categories.map(function(c){
+    return '<button class="chip '+(cat===c?'on':'')+'" onclick="cat=\''+c+'\';render()">'+c+'</button>'}).join('')+'</div>'+
+    (Object.keys(pats).length?'<div class="grid">'+Object.keys(pats).map(function(name){
+      var ps=pats[name],sel=ps.filter(function(p){return p.size===selSize[cat+name]})[0]||ps[0];
+      selSize[cat+name]=sel.size;
+      return '<div class="prod">'+(photoUrl(sel)?'<img src="'+photoUrl(sel)+'">':
+        '<div class="sw" style="background:'+esc(sel.color||'#888')+'">'+esc(name)+'</div>')+
+        '<b>'+esc(name)+'</b><div class="sizes">'+ps.map(function(p){
+          return '<button class="size '+(p.size===sel.size?'on':'')+'" onclick="selSize[\''+cat+name+'\']=\''+p.size+'\';render()">'+
+            p.size+'・'+p.stock+'</button>'}).join('')+'</div>'+
+        '<div class="muted">'+money(sel.price)+'・庫存 '+sel.stock+'</div>'+
+        '<div class="row">'+(+sel.stock>0?'<button class="btn btnS grow" onclick="addCart('+sel.id+',\'現貨\')">＋現貨</button>':'<button class="btn btnS grow" disabled style="opacity:.35;box-shadow:none">無現貨</button>')+
+        '<button class="btn2 btnS grow" onclick="addCart('+sel.id+',\'預購\')">＋預購</button></div></div>'}).join('')+'</div>'
+    :'<div class="card muted">這個品項還沒有商品，到庫存頁新增。</div>');
+}
+function addCart(id,ful){
+  var line=cart.filter(function(l){return l.productId===id&&l.fulfillment===ful})[0];
+  if(line)line.qty++;else cart.push({productId:id,fulfillment:ful,qty:1});
+  renderCartBar();toast('已加入購物車');
+}
+function cartTotal(){return cart.reduce(function(a,l){var p=S.products.filter(function(x){return x.id===l.productId})[0];
+  return a+(p?+p.price*l.qty:0)},0)}
+function renderCartBar(){
+  var n=cart.reduce(function(a,l){return a+l.qty},0);
+  $('cartbar').style.display=n?'flex':'none';
+  $('cartinfo').textContent='購物車 '+n+' 件・'+money(cartTotal());
+}
+function openModal(html){$('sheet').innerHTML=html;$('modal').style.display='flex'}
+function closeModal(){$('modal').style.display='none'}
+document.addEventListener('click',function(e){if(e.target.id==='modal')closeModal()});
+function opts(list,val){return list.map(function(o){return '<option '+(o===val?'selected':'')+'>'+o+'</option>'}).join('')}
+function openCheckout(){
+  var hasPre=cart.some(function(l){return l.fulfillment==='預購'});
+  var channel=prefs.channel||'市集',payment=prefs.payment||'現金';
+  var delivery=(channel==='市集'&&!hasPre)?'現場帶走':(prefs.delivery&&prefs.delivery!=='現場帶走'?prefs.delivery:'寄送');
+  openModal('<h3>結帳</h3>'+cart.map(function(l,i){var p=S.products.filter(function(x){return x.id===l.productId})[0];
+    return '<div class="row"><span class="grow">'+esc(p.category)+' '+esc(p.pattern)+' '+esc(p.size)+
+      ' <span class="tag '+(l.fulfillment==='預購'?'pre':'')+'">'+l.fulfillment+'</span></span>'+
+      '<button class="btn2 btnS" onclick="cartQty('+i+',-1)">−</button><b>'+l.qty+'</b>'+
+      '<button class="btn2 btnS" onclick="cartQty('+i+',1)">＋</button>'+
+      '<span>'+money(p.price*l.qty)+'</span>'+
+      '<button class="btn2 btnS" onclick="cart.splice('+i+',1);cart.length?openCheckout():closeModal();renderCartBar()">刪</button></div>'}).join('')+
+    '<div class="row"><select id="co_channel" class="grow">'+opts(['市集','IG私訊訂購'],channel)+'</select>'+
+    '<select id="co_payment" class="grow">'+opts(['現金','轉帳'],payment)+'</select>'+
+    '<select id="co_delivery" class="grow" onchange="updShip()">'+opts(['寄送','自取','現場帶走'],delivery)+'</select></div>'+
+    '<div id="shipinfo"></div>'+
+    '<details><summary>更多（選填）</summary>'+
+    '<label>折扣金額</label><input id="co_discount" type="number" value="0" min="0" oninput="updShip()">'+
+    '<label>收件人姓名</label><input id="co_name"><label>電話</label><input id="co_phone">'+
+    '<label>地址</label><input id="co_addr"><label>備註（IG 帳號等）</label><input id="co_note"></details>'+
+    '<button class="btn" style="width:100%;padding:16px;font-size:18px" onclick="doCheckout()">確認售出</button>');
+  updShip();
+}
+function updShip(){
+  var goods=cartTotal()-Math.min(+($('co_discount')?$('co_discount').value:0)||0,cartTotal());
+  var d=$('co_delivery').value,s=S.settings;
+  var ship=d==='寄送'?(goods>=s.free_shipping_threshold?0:+s.shipping_fee):0;
+  $('shipinfo').innerHTML='<div class="card" style="margin:8px 0">商品 '+money(goods)+'・運費 '+
+    (d==='寄送'?(ship===0?'免運（滿 '+s.free_shipping_threshold+'）':money(ship)+'（還差 '+money(s.free_shipping_threshold-goods)+' 免運）'):'0（'+d+'）')+
+    '<div class="big">應收 '+money(goods+ship)+'</div></div>';
+}
+function cartQty(i,d){cart[i].qty+=d;if(cart[i].qty<=0)cart.splice(i,1);
+  if(!cart.length){closeModal();renderCartBar()}else{openCheckout();renderCartBar()}}
+function doCheckout(){
+  prefs={channel:$('co_channel').value,payment:$('co_payment').value,delivery:$('co_delivery').value};
+  localStorage.setItem('moguPrefs',JSON.stringify(prefs));
+  call('checkout',{lines:cart,channel:prefs.channel,payment:prefs.payment,deliveryMethod:prefs.delivery,
+    discount:+$('co_discount').value||0,customerName:$('co_name').value,customerPhone:$('co_phone').value,
+    customerAddress:$('co_addr').value,customerNote:$('co_note').value})
+  .then(function(r){cart=[];closeModal();toast('訂單 #'+r.orderId+' 完成，應收 '+money(r.total)+
+    (r.queueNos.length?'，排單 #'+r.queueNos.join('、#'):''));return reload()})
+  .catch(function(e){toast(e.message)});
+}
+</script>
+
+<script>
+var STATUS={pending:'待製作',making:'製作中',done:'已完成',shipped:'已寄出',picked:'已取貨',cancelled:'已取消'};
+function vQueue(){
+  var list=S.preorders.slice().sort(function(a,b){return a.queue_no-b.queue_no}).filter(function(r){
+    if(queueFilter==='todo')return['pending','making'].indexOf(r.status)>=0;
+    if(queueFilter==='done')return['done','shipped','picked'].indexOf(r.status)>=0;
+    return true});
+  $('app').innerHTML='<div class="chips">'+[['todo','待處理'],['done','已完成/寄出'],['all','全部']].map(function(f){
+    return '<button class="chip '+(queueFilter===f[0]?'on':'')+'" onclick="queueFilter=\''+f[0]+'\';render()">'+f[1]+'</button>'}).join('')+'</div>'+
+    (list.length?list.map(function(r){var o=orderById(r.order_id);
+      return '<div class="card"><div class="row"><b style="font-size:22px">#'+r.queue_no+'</b>'+
+      '<span class="grow">'+esc(r.category)+' '+esc(r.pattern)+' '+esc(r.size)+' ×'+r.qty+'<br>'+
+      '<span class="muted">訂單 #'+r.order_id+'・'+esc(o.channel||'')+'・'+esc(o.payment||'')+'・'+money(r.total)+'</span></span>'+
+      '<span class="tag">'+STATUS[r.status]+'</span></div>'+
+      (o.delivery_method==='自取'?'<span class="tag self">取貨方式：自取（現場交貨）</span>':'')+
+      '<div class="muted">收件：'+esc(o.customer_name||'未填')+' '+esc(o.customer_phone||'')+' '+esc(o.customer_address||'')+' '+esc(o.customer_note||'')+'</div>'+
+      '<div class="row" style="flex-wrap:wrap">'+
+      ['pending','making','done','shipped','picked'].map(function(st){
+        return '<button class="btn2 btnS" onclick="setPre('+r.id+',\''+st+'\')">'+STATUS[st]+'</button>'}).join('')+
+      '<button class="btn2 btnS" onclick="editCustomer('+r.order_id+')">收件資訊</button>'+
+      '<button class="btn2 btnS danger" onclick="if(confirm(\'取消這筆排單？對應預購銷售會作廢\'))setPre('+r.id+',\'cancelled\')">取消排單</button>'+
+      '</div></div>'}).join(''):'<div class="card muted">目前沒有排單。</div>');
+}
+function setPre(id,st){call('setPreorderStatus',id,st).then(reload).catch(function(e){toast(e.message)})}
+function editCustomer(orderId){var o=orderById(orderId);
+  openModal('<h3>收件資訊（訂單 #'+orderId+'）</h3>'+
+  '<label>收件人姓名</label><input id="cu_name" value="'+esc(o.customer_name||'')+'">'+
+  '<label>電話</label><input id="cu_phone" value="'+esc(o.customer_phone||'')+'">'+
+  '<label>地址</label><input id="cu_addr" value="'+esc(o.customer_address||'')+'">'+
+  '<label>備註</label><input id="cu_note" value="'+esc(o.customer_note||'')+'">'+
+  '<button class="btn" style="width:100%" onclick="saveCustomer('+orderId+')">儲存</button>');}
+function saveCustomer(orderId){call('updateCustomer',orderId,{customerName:$('cu_name').value,
+  customerPhone:$('cu_phone').value,customerAddress:$('cu_addr').value,customerNote:$('cu_note').value})
+  .then(function(){closeModal();toast('已儲存');return reload()}).catch(function(e){toast(e.message)})}
+function vStock(){
+  var cats=['全部'];activeProducts().forEach(function(p){if(cats.indexOf(p.category)<0)cats.push(p.category)});
+  var order=['XS','S','S+','M','M+','L','XL','XL+','單一尺寸'];
+  var sizes=['全部尺寸'];activeProducts().forEach(function(p){if(p.size&&p.size!=='無尺寸'&&sizes.indexOf(p.size)<0)sizes.push(p.size)});
+  sizes.sort(function(a,b){return (a==='全部尺寸'?-1:order.indexOf(a))-(b==='全部尺寸'?-1:order.indexOf(b))});
+  var groups={},keys=[];
+  activeProducts().forEach(function(p){
+    if(stockCat!=='全部'&&p.category!==stockCat)return;
+    if(stockQ&&(p.category+p.pattern).indexOf(stockQ)<0)return;
+    var k=p.category+'|'+p.pattern;
+    if(!groups[k]){groups[k]={category:p.category,pattern:p.pattern,items:[],photo:''};keys.push(k)}
+    groups[k].items.push(p);var ph=(S.photos||[]).filter(function(x){return x.category===p.category&&x.pattern===p.pattern&&x.data})[0];if(ph)groups[k].photo=ph.data;
+  });
+  var cards=keys.map(function(k){return groups[k]}).filter(function(g){
+    var pool=stockSize==='全部尺寸'?g.items:g.items.filter(function(p){return p.size===stockSize});
+    if(stockSize!=='全部尺寸'&&!pool.length)return false;
+    if(stockState==='in'&&!pool.some(function(p){return +p.stock>0}))return false;
+    if(stockState==='out'&&!pool.some(function(p){return +p.stock===0}))return false;
+    return true;
+  }).map(function(g){
+    var items=g.items.slice().sort(function(a,b){return order.indexOf(a.size)-order.indexOf(b.size)});
+    if(stockSize!=='全部尺寸')items=items.filter(function(p){return p.size===stockSize});
+    if(stockState==='in')items=items.filter(function(p){return +p.stock>0});
+    if(stockState==='out')items=items.filter(function(p){return +p.stock===0});
+    var total=g.items.reduce(function(a,p){return a+ +p.stock},0);
+    return '<div class="card"><div class="row">'+
+      (g.photo?'<img src="'+g.photo+'" style="width:52px;height:52px;object-fit:cover;border-radius:12px">':'')+
+      '<span class="grow"><b style="font-size:17px">'+esc(g.pattern)+'</b> <span class="tag">'+esc(g.category)+'</span></span>'+
+      '<span class="muted">共 <b style="color:#a8562f;font-size:17px">'+total+'</b> 件</span></div>'+
+      items.map(function(p){
+        return '<div class="row" style="border-top:1px solid #f0e6d6;padding-top:8px">'+
+        (p.size&&p.size!=='無尺寸'?'<span class="tag" style="min-width:44px;text-align:center;font-size:14px;padding:5px 9px">'+esc(p.size)+'</span>':'')+
+        '<span class="grow muted">'+money(p.price)+(isOwner()&&+p.cost>0?'・成本 '+money(p.cost):'')+'</span>'+
+        '<b class="'+(+p.stock===0?'danger':'')+'" style="font-size:16px;min-width:52px;text-align:right">'+p.stock+' 件</b>'+
+        '<button class="btn2 btnS" onclick="adjustForm('+p.id+')">入庫/盤點</button>'+
+        (isOwner()?'<button class="btn2 btnS" onclick="editProductForm('+p.id+')">編輯</button>':'')+'</div>'}).join('')+
+      '</div>'}).join('');
+  $('app').innerHTML='<input placeholder="搜尋品項／花色" value="'+esc(stockQ)+'" oninput="stockQ=this.value;vStock();this.focus();this.setSelectionRange(this.value.length,this.value.length)">'+
+    '<div class="chips">'+cats.map(function(c){return '<button class="chip '+(stockCat===c?'on':'')+'" onclick="stockCat=\''+c+'\';vStock()">'+c+'</button>'}).join('')+'</div>'+
+    '<div class="chips">'+sizes.map(function(z){return '<button class="chip '+(stockSize===z?'on':'')+'" onclick="stockSize=\''+z+'\';vStock()">'+z+'</button>'}).join('')+
+    '</div>'+
+    '<div class="chips"><button class="chip '+(stockState==='in'?'on':'')+'" onclick="stockState=stockState==\'in\'?\'\':\'in\';vStock()">有庫存</button>'+
+    '<button class="chip '+(stockState==='out'?'on':'')+'" onclick="stockState=stockState==\'out\'?\'\':\'out\';vStock()">無庫存</button></div>'+
+    (isOwner()?'<button class="btn" style="width:100%;margin-bottom:12px" onclick="addProductForm()">＋新增花色</button>':'')+
+    (cards||'<div class="card muted">沒有符合的商品</div>');
+}
+function adjustForm(id){var p=S.products.filter(function(x){return x.id===id})[0];
+  openModal('<h3>'+esc(p.category)+' '+esc(p.pattern)+' '+esc(p.size)+'（目前 '+p.stock+'）</h3>'+
+  '<label>類型</label><select id="ad_type"><option value="inbound">製作入庫</option><option value="count">盤點校正為</option><option value="loss">瑕疵損耗</option></select>'+
+  '<label>數量</label><input id="ad_qty" type="number" value="1" min="0">'+
+  '<label>備註</label><input id="ad_note">'+
+  '<button class="btn" style="width:100%" onclick="doAdjust('+id+')">確認</button>');}
+function doAdjust(id){call('adjustStock',id,$('ad_type').value,+$('ad_qty').value,$('ad_note').value)
+  .then(function(){closeModal();toast('庫存已更新');return reload()}).catch(function(e){toast(e.message)})}
+function sizesOf(c){return S.categoryPrices.filter(function(r){return r.category===c})}
+function addProductForm(){
+  openModal('<h3>新增花色</h3><label>品項</label><select id="np_cat" onchange="npSizes()">'+opts(S.categories,cat)+'</select>'+
+  '<label>花色名稱</label><input id="np_pattern"><label>成本（每件）</label><input id="np_cost" type="number" value="0">'+
+  '<label>安全庫存</label><input id="np_safety" type="number" value="0"><div id="np_sizes"></div>'+
+  '<button class="btn" style="width:100%" onclick="doAddProduct()">新增</button>');npSizes();}
+function npSizes(){var c=$('np_cat').value;
+  $('np_sizes').innerHTML=sizesOf(c).map(function(r){
+    return '<div class="row"><b class="grow">'+r.size+'</b><span class="muted">售價</span>'+
+    '<input style="width:90px" id="np_price_'+r.size+'" type="number" value="'+r.price+'">'+
+    '<span class="muted">庫存</span><input style="width:70px" id="np_stock_'+r.size+'" type="number" value="0"></div>'}).join('');}
+function doAddProduct(){var c=$('np_cat').value;
+  var sizes=sizesOf(c).map(function(r){return{size:r.size,price:+$('np_price_'+r.size).value||0,
+    stock:+$('np_stock_'+r.size).value||0}});
+  call('addProduct',{category:c,pattern:$('np_pattern').value,cost:+$('np_cost').value||0,
+    safetyStock:+$('np_safety').value||0,sizes:sizes})
+  .then(function(){closeModal();toast('已新增');return reload()}).catch(function(e){toast(e.message)});}
+function editProductForm(id){var p=S.products.filter(function(x){return x.id===id})[0];
+  openModal('<h3>編輯商品</h3><label>品項</label><select id="ep_cat">'+opts(S.categories,p.category)+'</select>'+
+  '<label>花色</label><input id="ep_pattern" value="'+esc(p.pattern)+'">'+
+  '<label>尺寸</label><input id="ep_size" value="'+esc(p.size)+'">'+
+  '<label>售價</label><input id="ep_price" type="number" value="'+p.price+'">'+
+  '<label>成本</label><input id="ep_cost" type="number" value="'+p.cost+'">'+
+  '<label>安全庫存</label><input id="ep_safety" type="number" value="'+p.safety_stock+'">'+
+  '<label>代表照片（同花色所有尺寸共用）</label><input id="ep_photo" type="file" accept="image/*">'+
+  '<div class="row"><button class="btn grow" onclick="doEditProduct('+id+')">儲存</button>'+
+  '<button class="btn2" onclick="if(confirm(\'封存這個 SKU？\'))doEditProduct('+id+',true)">封存</button></div>');}
+function doEditProduct(id,archive){
+  var file=$('ep_photo').files[0];
+  var save=function(){call('updateProduct',{id:id,category:$('ep_cat').value,pattern:$('ep_pattern').value,
+    size:$('ep_size').value,price:+$('ep_price').value||0,cost:+$('ep_cost').value||0,
+    safetyStock:+$('ep_safety').value||0,archived:!!archive})
+    .then(function(){closeModal();toast('已儲存');return reload()}).catch(function(e){toast(e.message)})};
+  if(file&&!archive){var rd=new FileReader();rd.onload=function(){
+    var img=new Image();img.onload=function(){
+      var scale=Math.min(1,360/Math.max(img.width,img.height));
+      var cv=document.createElement('canvas');
+      cv.width=Math.round(img.width*scale);cv.height=Math.round(img.height*scale);
+      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+      var data=cv.toDataURL('image/jpeg',0.65),q=0.65;
+      while(data.length>45000&&q>0.25){q-=0.1;data=cv.toDataURL('image/jpeg',q)}
+      call('uploadPhoto',$('ep_cat').value,$('ep_pattern').value,data)
+      .then(save).catch(function(e){toast(e.message)})};
+    img.src=rd.result};rd.readAsDataURL(file);}
+  else save();}
+function vRecords(){
+  var orders=S.orders.slice().sort(function(a,b){return b.id-a.id});
+  $('app').innerHTML=orders.length?orders.map(function(o){
+    var items=S.orderItems.filter(function(i){return +i.order_id===+o.id});
+    return '<div class="card"><div class="row"><b class="grow">訂單 #'+o.id+'</b>'+
+    '<span class="muted">'+new Date(o.created_at).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})+'</span></div>'+
+    '<div class="muted">'+esc(o.channel)+'・'+esc(o.payment)+'・'+esc(o.delivery_method)+
+    (o.settlement_id!==''&&o.settlement_id!=null?'・已結算 #'+o.settlement_id:'')+
+    (o.status==='void'?'・已作廢':'')+'</div>'+
+    items.map(function(i){return '<div class="row"><span class="grow" style="'+(i.status!=='active'?'text-decoration:line-through':'')+'">'+
+      esc(i.category)+' '+esc(i.pattern)+' '+esc(i.size)+' ×'+i.qty+
+      ' <span class="tag '+(i.fulfillment==='預購'?'pre':'')+'">'+i.fulfillment+'</span></span><span>'+money(i.total)+'</span>'+
+      (i.status==='active'?'<button class="btn2 btnS" onclick="if(confirm(\'退掉這一列？\'))voidItem('+i.id+')">退貨</button>':'')+'</div>'}).join('')+
+    '<div class="row"><span class="grow muted">運費 '+money(o.shipping_fee)+'</span><b>總額 '+money(o.total)+'</b>'+
+    (o.status==='active'?'<button class="btn2 btnS danger" onclick="if(confirm(\'整筆作廢？\'))voidOrd('+o.id+')">整筆作廢</button>':'')+'</div></div>'}).join('')
+    :'<div class="card muted">還沒有訂單。</div>';
+}
+function voidItem(id){call('voidOrderItem',id).then(function(){toast('已退貨');return reload()}).catch(function(e){toast(e.message)})}
+function voidOrd(id){call('voidOrder',id).then(function(){toast('已作廢');return reload()}).catch(function(e){toast(e.message)})}
+</script>
+
+<script>
+function vSplit(){
+  var ex=S.expenses.slice().sort(function(a,b){return String(b.date).localeCompare(String(a.date))});
+  var unsettled=function(payer){return ex.filter(function(e){return e.payer===payer&&String(e.settlement_id)===''})
+    .reduce(function(a,e){return a+ +e.amount},0)};
+  $('app').innerHTML='<div class="card"><b>支出紀錄</b>'+
+    '<div class="muted">未結算代墊：Jessie '+money(unsettled('Jessie'))+'・Emily '+money(unsettled('Emily'))+'</div>'+
+    '<button class="btn" style="width:100%;margin:8px 0" onclick="expenseForm()">＋新增支出</button>'+
+    (ex.length?ex.map(function(e){return '<div class="row"><span class="grow">'+esc(e.date)+' '+esc(e.category)+
+      ' <span class="tag">'+esc(e.payer)+' 代墊</span><br><span class="muted">'+esc(e.note||'')+
+      (String(e.settlement_id)!==''?'・已結算 #'+e.settlement_id:'')+'</span></span><b>'+money(e.amount)+'</b>'+
+      (String(e.settlement_id)===''?'<button class="btn2 btnS" onclick="expenseForm('+e.id+')">編輯</button>'+
+      '<button class="btn2 btnS danger" onclick="if(confirm(\'刪除這筆支出？\'))delExpense('+e.id+')">刪</button>':'')+'</div>'}).join('')
+      :'<p class="muted">還沒有支出。</p>')+'</div>'+
+    '<div class="card"><b>結算分帳</b>'+
+    '<div class="row"><input type="date" id="st_start" class="grow"><input type="date" id="st_end" class="grow"></div>'+
+    '<div class="muted">不選日期＝全部未結算。帽子每頂 '+money(S.settings.hat_fee)+' 先給 Jessie，其餘平分，支出平分找補。</div>'+
+    '<button class="btn2" style="width:100%;margin:8px 0" onclick="previewSt()">試算</button><div id="st_result"></div></div>'+
+    '<div class="card"><b>結算紀錄</b>'+(S.settlements.length?S.settlements.slice().sort(function(a,b){return b.id-a.id}).map(function(r){
+      return '<div class="row"><span class="grow">#'+r.id+' '+esc(r.period_start||'全部')+'～'+esc(r.period_end||'')+
+      '<br><span class="muted">收入 '+money(r.revenue)+'・帽子 '+r.hat_count+' 頂・支出 '+money(r.expense_total)+
+      (r.status==='cancelled'?'・已取消':'')+'</span></span><b>'+money(Math.abs(r.amount_due))+'</b>'+
+      (r.status==='active'?'<button class="btn2 btnS" onclick="if(confirm(\'取消這次結算？訂單與支出會回到未結算\'))cancelSt('+r.id+')">取消結算</button>':'')+'</div>'}).join('')
+      :'<p class="muted">還沒有結算紀錄。</p>')+'</div>';
+}
+function expenseForm(id){var e=id?S.expenses.filter(function(x){return x.id===id})[0]:
+  {date:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'}),amount:'',category:'布料',payer:'Jessie',note:''};
+  openModal('<h3>'+(id?'編輯':'新增')+'支出</h3><label>日期</label><input id="ex_date" type="date" value="'+esc(e.date)+'">'+
+  '<label>金額</label><input id="ex_amount" type="number" value="'+e.amount+'">'+
+  '<label>類別</label><select id="ex_cat">'+opts(['布料','攤位費','運費','其他'],e.category)+'</select>'+
+  '<label>代墊人</label><select id="ex_payer">'+opts(['Jessie','Emily'],e.payer)+'</select>'+
+  '<label>備註</label><input id="ex_note" value="'+esc(e.note||'')+'">'+
+  '<button class="btn" style="width:100%" onclick="saveExpenseForm('+(id||0)+')">儲存</button>');}
+function saveExpenseForm(id){call('saveExpense',{id:id||null,date:$('ex_date').value,amount:+$('ex_amount').value||0,
+  category:$('ex_cat').value,payer:$('ex_payer').value,note:$('ex_note').value})
+  .then(function(){closeModal();toast('已儲存');return reload()}).catch(function(e){toast(e.message)})}
+function delExpense(id){call('deleteExpense',id).then(reload).catch(function(e){toast(e.message)})}
+function previewSt(){call('previewSettlement',$('st_start').value,$('st_end').value).then(function(r){
+  $('st_result').innerHTML='<table>'+
+  '<tr><td>收入總額（含運費 '+money(r.shippingRevenue)+'）</td><td>'+money(r.revenue)+'</td></tr>'+
+  '<tr><td>帽子 '+r.hatCount+' 頂 × '+money(S.settings.hat_fee)+' 先給 Jessie</td><td>'+money(r.hatFee)+'</td></tr>'+
+  '<tr><td>其餘平分（各 '+money(r.restRevenue/2)+'）</td><td>'+money(r.restRevenue)+'</td></tr>'+
+  '<tr><td>支出平分（Jessie 代墊 '+money(r.jessieExpenses)+'／Emily 代墊 '+money(r.emilyExpenses)+'）</td><td>'+money(r.expenseTotal)+'</td></tr></table>'+
+  '<div class="big">'+(r.amountDue>=0?'Emily 應給 Jessie ':'Jessie 應給 Emily ')+money(Math.abs(r.amountDue))+'</div>'+
+  '<div class="muted">納入 '+r.orderCount+' 筆訂單、'+r.expenseCount+' 筆支出</div>'+
+  '<button class="btn" style="width:100%;margin-top:8px" onclick="doSettlement()">執行結算（鎖定這段期間）</button>';
+}).catch(function(e){toast(e.message)})}
+function doSettlement(){if(!confirm('執行結算後，這段期間訂單與支出會鎖定，確定？'))return;
+  call('createSettlement',$('st_start').value,$('st_end').value)
+  .then(function(r){toast('結算完成，Emily 應給 Jessie '+money(r.amountDue));return reload()})
+  .catch(function(e){toast(e.message)})}
+function cancelSt(id){call('cancelSettlement',id).then(function(){toast('已取消結算');return reload()}).catch(function(e){toast(e.message)})}
+function csvDownload(name,rows){
+  var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c==null?'':c).replace(/"/g,'""')+'"'}).join(',')}).join('\n');
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
+  a.download=name;a.click();}
+function vMore(){
+  $('app').innerHTML='<div class="card"><b>檢視身分</b><div class="row">'+
+    '<button class="btn2 grow" onclick="viewRole=\'owner\';render()">老闆檢視</button>'+
+    '<button class="btn2 grow" onclick="viewRole=\'staff\';if(tab===\'split\')tab=\'home\';render()">攤位人員檢視</button></div>'+
+    '<div class="muted">攤位人員檢視會隱藏分帳與成本。</div></div>'+
+    '<div class="card"><b>帳號</b><div class="muted">'+esc(S.user.email)+'</div>'+
+    '<button class="btn2" style="width:100%;margin-top:8px" onclick="signOut()">登出</button></div>'+
+    '<div class="card"><b>匯出 CSV</b><div class="row" style="flex-wrap:wrap">'+
+    '<button class="btn2" onclick="exportProducts()">商品庫存</button>'+
+    '<button class="btn2" onclick="exportOrders()">訂單</button>'+
+    '<button class="btn2" onclick="exportQueue()">排單</button>'+
+    '<button class="btn2" onclick="exportExpenses()">支出</button></div></div>'+
+    (isOwner()?'<div class="card"><b>品項售價表</b><div id="price_editor"></div></div>'+
+    '<div class="card"><b>人員白名單</b>'+S.staff.map(function(u){
+      return '<div class="row"><span class="grow">'+esc(u.name)+' '+esc(u.email)+'</span><span class="tag">'+esc(u.role)+'</span></div>'}).join('')+
+    '<label>Email</label><input id="sf_email"><label>名字</label><input id="sf_name">'+
+    '<label>權限</label><select id="sf_role">'+opts(['owner','developer','staff'],'staff')+'</select>'+
+    '<button class="btn" style="width:100%" onclick="addStaff()">新增／更新人員</button>'+
+    '<div class="muted">新增人員後，對方用該 Google 帳號開儀表板網址即可操作。</div></div>':'');
+  if(isOwner())priceEditor();
+}
+function priceEditor(){
+  $('price_editor').innerHTML=S.categories.map(function(c){
+    return '<b>'+c+'</b>'+sizesOf(c).map(function(r){
+      return '<div class="row"><span class="grow">'+r.size+'</span>'+
+      '<input style="width:100px" type="number" id="cp_'+c+'_'+r.size+'" value="'+r.price+'"></div>'}).join('')+
+      '<button class="btn2 btnS" onclick="savePrices(\''+c+'\')">儲存 '+c+' 售價（同步現有商品）</button><hr>'}).join('');
+}
+function savePrices(c){var prices={};sizesOf(c).forEach(function(r){prices[r.size]=+$('cp_'+c+'_'+r.size).value||0});
+  call('setCategoryPrices',c,prices,true).then(function(){toast('售價已更新');return reload()}).catch(function(e){toast(e.message)})}
+function addStaff(){call('saveStaff',{email:$('sf_email').value,name:$('sf_name').value,role:$('sf_role').value,active:true})
+  .then(function(){toast('已儲存');return reload()}).catch(function(e){toast(e.message)})}
+function exportProducts(){csvDownload('MOGU_商品庫存.csv',[['品項','花色','尺寸','售價','成本','庫存','安全庫存']]
+  .concat(activeProducts().map(function(p){return[p.category,p.pattern,p.size,p.price,p.cost,p.stock,p.safety_stock]})))}
+function exportOrders(){csvDownload('MOGU_訂單.csv',[['訂單','時間','通路','付款','取貨','小計','折扣','運費','總額','狀態']]
+  .concat(S.orders.map(function(o){return[o.id,o.created_at,o.channel,o.payment,o.delivery_method,o.subtotal,o.discount,o.shipping_fee,o.total,o.status]})))}
+function exportQueue(){csvDownload('MOGU_排單.csv',[['排單序號','訂單','品項','花色','尺寸','數量','金額','狀態','收件人','電話','地址']]
+  .concat(S.preorders.map(function(r){var o=orderById(r.order_id);
+    return[r.queue_no,r.order_id,r.category,r.pattern,r.size,r.qty,r.total,STATUS[r.status],o.customer_name,o.customer_phone,o.customer_address]})))}
+function exportExpenses(){csvDownload('MOGU_支出.csv',[['日期','金額','類別','代墊人','備註','結算編號']]
+  .concat(S.expenses.map(function(e){return[e.date,e.amount,e.category,e.payer,e.note,e.settlement_id]})))}
+boot();
+</script>
+</body>
+</html>
