@@ -308,11 +308,12 @@ function openCheckout(){
     '<div class="row"><span class="muted">付款狀態</span><select id="co_paid" class="grow">'+
     opts(['已付款','未付款（現場付款）'],'已付款')+'</select></div>'+
     '<div id="shipinfo"></div>'+
-    '<details><summary>更多（選填）</summary>'+
+    '<label>備註（IG 帳號等）</label><input id="co_note" placeholder="可直接填寫">'+
+    '<details style="margin:14px 0 4px"><summary style="padding:10px 0">更多（選填）</summary>'+
     '<label>折扣金額</label><input id="co_discount" type="number" value="0" min="0" oninput="updShip()">'+
     '<label>收件人姓名</label><input id="co_name"><label>電話</label><input id="co_phone">'+
-    '<label>地址</label><input id="co_addr"><label>備註（IG 帳號等）</label><input id="co_note"></details>'+
-    '<button class="btn" style="width:100%;padding:16px;font-size:18px" onclick="doCheckout()">確認售出</button>');
+    '<label>地址</label><input id="co_addr"></details>'+
+    '<button class="btn" style="width:100%;padding:16px;font-size:18px;margin-top:28px" onclick="doCheckout()">確認售出</button>');
   updShip();
 }
 function updDelivery(){
