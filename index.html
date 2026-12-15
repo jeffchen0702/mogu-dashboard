@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="MOGU儀表板">
 <title>MOGU 庫存銷售儀表板（GitHub 試用版）</title>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -160,8 +163,10 @@ function showLogin(msg){
   $('app').innerHTML='<div class="card"><h3>登入 MOGU 儀表板</h3>'+
     (msg?'<p class="danger">'+esc(msg)+'</p>':'')+
     '<label>Email（需在白名單內）</label><input id="login_email" type="email" placeholder="you@example.com">'+
-    '<button class="btn" style="width:100%" onclick="sendMagicLink()">寄登入連結到信箱</button>'+
-    '<p class="muted">不用密碼：點信裡的連結就會登入。連結只能用一次，過期再寄一次就好。</p></div>';
+    '<label>密碼（已設定過密碼的人用這個登入，主畫面 App 也適用）</label><input id="login_pw" type="password" placeholder="密碼">'+
+    '<button class="btn" style="width:100%" onclick="passwordLogin()">用密碼登入</button>'+
+    '<button class="btn2" style="width:100%;margin-top:8px" onclick="sendMagicLink()">寄登入連結到信箱（第一次登入用）</button>'+
+    '<p class="muted">第一次先用信箱連結登入，再到「更多」設定密碼；之後在主畫面 App 用密碼登入一次，就會保持登入、打開直接用。</p></div>';
 }
 function sendMagicLink(){
   var email=$('login_email').value.trim().toLowerCase();
@@ -174,6 +179,19 @@ function sendMagicLink(){
   .catch(function(e){toast(e.message)});
 }
 function signOut(){sb.auth.signOut().then(function(){location.reload()})}
+function passwordLogin(){
+  var email=$('login_email').value.trim().toLowerCase(),pw=$('login_pw').value;
+  if(!email||!pw){toast('請填 Email 和密碼');return}
+  sb.auth.signInWithPassword({email:email,password:pw})
+  .then(function(r){if(r.error)throw r.error;boot();})
+  .catch(function(e){toast('登入失敗：'+e.message)});}
+function setPassword(){
+  var pw=prompt('設定登入密碼（至少 6 個字元）。設定後可在主畫面 App 用 Email＋密碼登入，登入一次就會保持。');
+  if(!pw)return;
+  if(pw.length<6){toast('密碼至少 6 個字元');return}
+  sb.auth.updateUser({password:pw})
+  .then(function(r){if(r.error)throw r.error;toast('密碼已設定');})
+  .catch(function(e){toast('設定失敗：'+e.message)});}
 function boot(){
   if(!configReady()){showSetup();return}
   sb=window.supabase.createClient(window.MOGU_CONFIG.SUPABASE_URL,
@@ -524,6 +542,7 @@ function vMore(){
     '<button class="btn2 grow" onclick="viewRole=\'staff\';if(tab===\'split\')tab=\'home\';render()">攤位人員檢視</button></div>'+
     '<div class="muted">攤位人員檢視會隱藏分帳與成本。</div></div>'+
     '<div class="card"><b>帳號</b><div class="muted">'+esc(S.user.email)+'</div>'+
+    '<button class="btn2" style="width:100%;margin-top:8px" onclick="setPassword()">設定登入密碼（主畫面 App 用）</button>'+
     '<button class="btn2" style="width:100%;margin-top:8px" onclick="signOut()">登出</button></div>'+
     '<div class="card"><b>匯出 CSV</b><div class="row" style="flex-wrap:wrap">'+
     '<button class="btn2" onclick="exportProducts()">商品庫存</button>'+
