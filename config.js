@@ -11,6 +11,6 @@
 // 絕對不要把 service_role key 放進來。
 // ============================================================
 window.MOGU_CONFIG = {
-  SUPABASE_URL: "TODO_填入_SUPABASE_PROJECT_URL",       // 例：https://abcdefgh.supabase.co
-  SUPABASE_ANON_KEY: "TODO_填入_SUPABASE_ANON_PUBLIC_KEY"
+    SUPABASE_URL: "https://xbfikfxgifwmcshhwpks.supabase.co", // 例：https://abcdefgh.supabase.co
+    SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhiZmlrZnhnaWZ3bWNzaGh3cGtzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczMzI5MDksImV4cCI6MjExMjkwODkwOX0.El2mucFebXns0oLLaZ03L3ZscmPBHLy49AdlU0s2v9c"
 };
