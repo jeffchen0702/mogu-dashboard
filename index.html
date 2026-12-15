@@ -476,13 +476,13 @@ function addProductForm(){
   '<label>花色名稱</label><input id="np_pattern"><label>成本（每件）</label><input id="np_cost" type="number" value="0">'+
   '<label>安全庫存</label><input id="np_safety" type="number" value="0"><div id="np_sizes"></div>'+
   '<button class="btn" style="width:100%" onclick="doAddProduct()">新增</button>');npSizes();}
-function npRow(){return '<div class="row np_row"><input class="grow np_size" placeholder="尺寸（自由填寫）">'+
-  '<span class="muted">售價</span><input style="width:90px" class="np_price" type="number" placeholder="自由填寫">'+
+function npRow(){return '<div class="row np_row"><input class="grow np_size" placeholder="尺寸/顏色">'+
+  '<span class="muted">售價</span><input style="width:90px" class="np_price" type="number" placeholder="售價">'+
   '<span class="muted">庫存</span><input style="width:70px" class="np_stock" type="number" value="0"></div>'}
 function npAddRow(){$('np_rows').insertAdjacentHTML('beforeend',npRow())}
 function npSizes(){var c=$('np_cat').value;
   if(c==='選物'){$('np_sizes').innerHTML='<div class="muted">選物尺寸與售價自由填寫，可加多列不同尺寸</div><div id="np_rows">'+npRow()+'</div>'+
-    '<button class="btn2 btnS" onclick="npAddRow()">＋加一個尺寸</button>';return}
+    '<button class="btn2 btnS" onclick="npAddRow()">＋加一個尺寸/顏色</button>';return}
   $('np_sizes').innerHTML=sizesOf(c).map(function(r){
     return '<div class="row"><b class="grow">'+r.size+'</b><span class="muted">售價</span>'+
     '<input style="width:90px" id="np_price_'+r.size+'" type="number" value="'+r.price+'">'+
