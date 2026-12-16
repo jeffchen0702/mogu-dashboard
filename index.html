@@ -544,6 +544,7 @@ function npSizes(){var c=$('np_cat').value;
     '<input style="width:90px" id="np_price_'+r.size+'" type="number" value="'+r.price+'">'+
     '<span class="muted">庫存</span><input style="width:70px" id="np_stock_'+r.size+'" type="number" value="0"></div>'}).join('');}
 function doAddProduct(){var c=$('np_cat').value;
+  if(!$('np_pattern').value.trim()){toast('請先填花色名稱');return}
   var sizes;
   if(c==='選物'){sizes=[].map.call(document.querySelectorAll('.np_row'),function(row){
     return{size:row.querySelector('.np_size').value.trim()||'單一尺寸',
