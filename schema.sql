@@ -846,3 +846,18 @@ grant select on public.staff, public.settings, public.products, public.category_
   public.preorders, public.expenses, public.movements to authenticated;
 grant insert, update, delete on public.staff, public.settings, public.products,
   public.category_prices, public.photos to authenticated;
+
+create or replace function public.delete_product(p_id bigint)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  perform public.require_owner();
+  if exists (select 1 from public.order_items where product_id = p_id)
+     or exists (select 1 from public.preorders where product_id = p_id) then
+    raise exception '這個商品已有銷售或排單紀錄，不能刪除，請改用封存';
+  end if;
+  delete from public.movements where product_id = p_id;
+  delete from public.products where id = p_id;
+  return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.delete_product(bigint) from public, anon;
+grant execute on function public.delete_product(bigint) to authenticated;

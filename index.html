@@ -111,6 +111,7 @@ var RPC={
   adjustStock:function(id,t,q,n){return rpc('adjust_stock',{p_product_id:id,p_type:t,p_qty:q,p_note:n||''})},
   addProduct:function(p){return rpc('add_product',{payload:p})},
   updateProduct:function(p){return rpc('update_product',{payload:p})},
+  deleteProduct:function(id){return rpc('delete_product',{p_id:id})},
   setCategoryPrices:function(c,pr,a){return rpc('set_category_prices',{p_category:c,prices:pr,apply_to_products:!!a})},
   uploadPhoto:function(c,p,d){return rpc('upload_photo',{p_category:c,p_pattern:p,p_data:d})},
   deletePhoto:function(c,p){return rpc('delete_photo',{p_category:c,p_pattern:p})},
@@ -564,7 +565,10 @@ function editProductForm(id){var p=S.products.filter(function(x){return x.id===i
   '<label>安全庫存</label><input id="ep_safety" type="number" value="'+p.safety_stock+'">'+
   '<label>代表照片（同花色所有尺寸共用）</label><input id="ep_photo" type="file" accept="image/*">'+
   '<div class="row"><button class="btn grow" onclick="doEditProduct('+id+')">儲存</button>'+
-  '<button class="btn2" onclick="if(confirm(\'封存這個 SKU？\'))doEditProduct('+id+',true)">封存</button></div>');}
+  '<button class="btn2" onclick="if(confirm(\'封存這個 SKU？\'))doEditProduct('+id+',true)">封存</button>'+
+  '<button class="btn2 danger" onclick="if(confirm(\'確定刪除這個商品？刪掉就回不來了\'))doDeleteProduct('+id+')">刪除</button></div>');}
+function doDeleteProduct(id){call('deleteProduct',id)
+  .then(function(){closeModal();toast('已刪除');return reload()}).catch(function(e){toast(e.message)});}
 function doEditProduct(id,archive){
   var file=$('ep_photo').files[0];
   var save=function(){call('updateProduct',{id:id,category:$('ep_cat').value,pattern:$('ep_pattern').value,
