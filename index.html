@@ -346,10 +346,10 @@ document.addEventListener('click',function(e){if(e.target.id==='modal')closeModa
 function opts(list,val){return list.map(function(o){return '<option '+(o===val?'selected':'')+'>'+o+'</option>'}).join('')}
 function openCheckout(){
   var hasPre=cart.some(function(l){return l.fulfillment==='預購'});
-  var channel=prefs.channel||'市集',payment=prefs.payment||'現金';
+  var channel=prefs.channel||'市集',payment=channel==='IG私訊訂購'?'轉帳':(prefs.payment||'現金');
   var delivery=(channel==='市集'&&!hasPre)?'現場帶走':(prefs.delivery&&prefs.delivery!=='現場帶走'?prefs.delivery:'寄送');
   if(channel==='市集'&&delivery==='自取')delivery='寄送';
-  if(channel!=='市集'&&delivery==='現場帶走')delivery='寄送';
+  if(channel!=='市集')delivery='寄送';
   openModal('<h3>結帳</h3>'+cart.map(function(l,i){var p=S.products.filter(function(x){return x.id===l.productId})[0];
     return '<div class="row"><span class="grow">'+esc(p.category)+' '+esc(p.pattern)+' '+esc(p.size)+
       ' <span class="tag '+(l.fulfillment==='預購'?'pre':'')+'">'+l.fulfillment+'</span></span>'+
@@ -363,7 +363,7 @@ function openCheckout(){
     '<div class="row"><span class="muted">付款狀態</span><select id="co_paid" class="grow">'+
     opts(['已付款','未付款（現場付款）'],'已付款')+'</select></div>'+
     '<div id="shipinfo"></div>'+
-    '<label>備註（IG 帳號等）</label><input id="co_note" placeholder="可直接填寫">'+
+    '<label>備註</label><input id="co_note" placeholder="IG帳號｜尺寸｜出貨日期">'+
     '<details style="margin:14px 0 4px"><summary style="padding:10px 0">更多（選填）</summary>'+
     '<label>折扣金額</label><input id="co_discount" type="number" value="0" min="0" oninput="updShip()">'+
     '<label>收件人姓名</label><input id="co_name"><label>電話</label><input id="co_phone">'+
@@ -374,7 +374,8 @@ function openCheckout(){
 function updDelivery(){
   var ch=$('co_channel').value,sel=$('co_delivery'),cur=sel.value;
   var list=ch==='市集'?['寄送','現場帶走']:['寄送','自取'];
-  if(list.indexOf(cur)<0)cur=ch==='市集'?'現場帶走':'寄送';
+  if(ch!=='市集'){$('co_payment').value='轉帳';cur='寄送'}
+  else if(list.indexOf(cur)<0)cur='現場帶走';
   sel.innerHTML=opts(list,cur);updShip();
 }
 function updShip(){
