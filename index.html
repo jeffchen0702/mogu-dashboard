@@ -566,7 +566,7 @@ function editProductForm(id){var p=S.products.filter(function(x){return x.id===i
   '<label>代表照片（同花色所有尺寸共用）</label><input id="ep_photo" type="file" accept="image/*">'+
   '<div class="row"><button class="btn grow" onclick="doEditProduct('+id+')">儲存</button>'+
   '<button class="btn2" onclick="if(confirm(\'封存這個 SKU？\'))doEditProduct('+id+',true)">封存</button>'+
-  '<button class="btn2 danger" onclick="if(confirm(\'確定刪除這個商品？刪掉就回不來了\'))doDeleteProduct('+id+')">刪除</button></div>');}
+  '</div><button class="btn2 danger" style="width:100%;margin-top:12px" onclick="if(confirm(\'確定刪除這個商品？刪掉就回不來了\'))doDeleteProduct('+id+')">刪除這個商品</button>');}
 function doDeleteProduct(id){call('deleteProduct',id)
   .then(function(){closeModal();toast('已刪除');return reload()}).catch(function(e){toast(e.message)});}
 function doEditProduct(id,archive){
