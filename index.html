@@ -88,7 +88,7 @@ table{font-size:15px}td,th{padding:9px 4px;border-bottom:1px solid #f0e6d6}
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
 <div id="toast"></div>
 <script>
-var S=null, tab='sell', cat='漁夫帽', selSize={}, cart=[], viewRole='owner', busy=false, queueFilter='todo', stockQ='', stockCat='全部', stockSize='全部尺寸', stockOnly=false, stockState='';
+var S=null, tab='sell', cat='飛行帽', selSize={}, cart=[], viewRole='owner', busy=false, queueFilter='todo', stockQ='', stockCat='全部', stockSize='全部尺寸', stockOnly=false, stockState='';
 var prefs=JSON.parse(localStorage.getItem('moguPrefs')||'{}');
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -141,7 +141,7 @@ function getState(){
     var settings={free_shipping_threshold:1500,shipping_fee:45,hat_fee:180};
     a[8].forEach(function(r){settings[r.key]=isNaN(Number(r.value))?r.value:Number(r.value)});
     return {user:me,settings:settings,
-      categories:['漁夫帽','棒球帽','翻翻三角巾','小花領圍兜','飛行帽','魔法圍巾','配件','選物'],
+      categories:['飛行帽','魔法圍巾','漁夫帽','棒球帽','小花領圍兜','翻翻三角巾','選物','配件'],
       products:norm(a[0]),categoryPrices:norm(a[1]),orders:norm(a[2]),
       orderItems:norm(a[3]),preorders:norm(a[4]),expenses:norm(a[5]),
       settlements:norm(a[6]),movements:norm(a[7]),staff:norm(a[10]),photos:norm(a[9])};
@@ -554,7 +554,8 @@ function saveCustomer(orderId){call('updateCustomer',orderId,{customerName:$('cu
   customerPhone:$('cu_phone').value,customerAddress:$('cu_addr').value,customerNote:$('cu_note').value})
   .then(function(){closeModal();toast('已儲存');return reload()}).catch(function(e){toast(e.message)})}
 function vStock(){
-  var cats=['全部'];activeProducts().forEach(function(p){if(cats.indexOf(p.category)<0)cats.push(p.category)});
+  var cats=['全部'];S.categories.forEach(function(c){if(activeProducts().some(function(p){return p.category===c}))cats.push(c)});
+  activeProducts().forEach(function(p){if(cats.indexOf(p.category)<0)cats.push(p.category)});
   var order=['XS','S','S+','M','M+','L','XL','XL+','單一尺寸'];
   var sizes=['全部尺寸'];activeProducts().forEach(function(p){if(p.category!=='選物'&&p.size&&p.size!=='無尺寸'&&sizes.indexOf(p.size)<0)sizes.push(p.size)});
   sizes.sort(function(a,b){return (a==='全部尺寸'?-1:order.indexOf(a))-(b==='全部尺寸'?-1:order.indexOf(b))});
@@ -672,7 +673,7 @@ function doEditProduct(id,archive){
 var editOid=null,editLines=[],editMeta={},editOrigTotal=0,editAdj=0,editTotalDirty=false;
 function prodById(id){return S.products.filter(function(p){return +p.id===+id})[0]}
 function editCats(){
-  var order=['漁夫帽','棒球帽','翻翻三角巾','小花領圍兜','飛行帽','魔法圍巾','配件','選物'],out=[];
+  var order=S.categories,out=[];
   order.forEach(function(c){if(activeProducts().some(function(p){return p.category===c}))out.push(c)});
   activeProducts().forEach(function(p){if(out.indexOf(p.category)<0)out.push(p.category)});
   return out;
