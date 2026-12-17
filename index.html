@@ -483,12 +483,14 @@ function doCheckout(){
 
 <script>
 var STATUS={pending:'待製作',making:'製作中',done:'已完成',waiting:'待處理',shipped:'已寄出',picked:'已自取',cancelled:'已取消'};
+function orderMaking(oid){return S.preorders.some(function(x){
+  return +x.order_id===+oid&&['pending','making'].indexOf(x.status)>=0})}
 function queueMatch(r,f){var o=orderById(r.order_id);
   var open=['pending','making','waiting','done'].indexOf(r.status)>=0;
   if(f==='todo')return open;
   if(f==='making')return['pending','making'].indexOf(r.status)>=0;
-  if(f==='ship')return open&&o.delivery_method==='寄送'&&['waiting','done'].indexOf(r.status)>=0;
-  if(f==='pickup')return open&&(o.delivery_method==='自取'||o.delivery_method==='現場帶走')&&['waiting','done'].indexOf(r.status)>=0;
+  if(f==='ship')return open&&o.delivery_method==='寄送'&&['waiting','done'].indexOf(r.status)>=0&&!orderMaking(r.order_id);
+  if(f==='pickup')return open&&(o.delivery_method==='自取'||o.delivery_method==='現場帶走')&&['waiting','done'].indexOf(r.status)>=0&&!orderMaking(r.order_id);
   if(f==='unpaid')return open&&o.paid===false;
   if(f==='done')return['shipped','picked'].indexOf(r.status)>=0;
   return true}
@@ -516,7 +518,9 @@ function vQueue(){
         var btns='';
         if(r.status==='pending')btns+='<button class="btn btnS" onclick="setPre('+r.id+',\'making\')">開始製作</button>';
         if(r.status==='making')btns+='<button class="btn btnS" onclick="setPre('+r.id+',\'done\')">製作完成</button>';
-        if(r.status==='waiting'||r.status==='done')
+        if((r.status==='waiting'||r.status==='done')&&orderMaking(r.order_id))
+          btns+='<span class="tag">等其他品項製作完成</span>';
+        if((r.status==='waiting'||r.status==='done')&&!orderMaking(r.order_id))
           btns+='<button class="btn btnS" onclick="setPre('+r.id+',\''+((o.delivery_method==='自取'||o.delivery_method==='現場帶走')?'picked':'shipped')+'\')">'+((o.delivery_method==='自取'||o.delivery_method==='現場帶走')?'已自取':'已寄出')+'</button>';
         if(['shipped','picked','cancelled'].indexOf(r.status)<0)
           btns+='<button class="btn2 btnS danger" onclick="if(confirm(\'取消這一件？對應銷售會作廢\'))setPre('+r.id+',\'cancelled\')">取消此件</button>';
