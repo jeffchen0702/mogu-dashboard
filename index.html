@@ -336,10 +336,45 @@ function addCart(id,ful){
 }
 function cartTotal(){return cart.reduce(function(a,l){var p=S.products.filter(function(x){return x.id===l.productId})[0];
   return a+(p?+p.price*l.qty:0)},0)}
+function promoSide(p){
+  if(!p||p.category!=='選物')return '';
+  if(p.pattern==='MIMIRO親子裝'){
+    if(p.size.indexOf('主人')===0)return 'owner';
+    if(p.size.indexOf('寵物')===0)return 'pet';
+  }
+  if(p.pattern==='MIMIRO披風+圍巾親子裝'){
+    if(p.size.indexOf('披風')>=0)return 'pet';
+    if(p.size.indexOf('圍巾')>=0)return 'owner';
+  }
+  return '';
+}
+function promoDiscount(){
+  var total=0;
+  ['MIMIRO親子裝','MIMIRO披風+圍巾親子裝'].forEach(function(pat){
+    var sides={pet:[],owner:[]};
+    cart.forEach(function(l){
+      var p=S.products.filter(function(x){return x.id===l.productId})[0];
+      if(!p||p.pattern!==pat)return;
+      var s=promoSide(p);if(s)sides[s].push({price:+p.price,qty:l.qty});
+    });
+    var pairs=Math.min(
+      sides.pet.reduce(function(a,x){return a+x.qty},0),
+      sides.owner.reduce(function(a,x){return a+x.qty},0));
+    if(!pairs)return;
+    var paired=0;
+    [sides.pet,sides.owner].forEach(function(side){
+      side.sort(function(a,b){return b.price-a.price});
+      var rem=pairs;
+      side.forEach(function(x){var take=Math.min(x.qty,rem);paired+=x.price*take;rem-=take});
+    });
+    total+=paired-Math.round(paired*0.95);
+  });
+  return total;
+}
 function renderCartBar(){
-  var n=cart.reduce(function(a,l){return a+l.qty},0);
+  var n=cart.reduce(function(a,l){return a+l.qty},0),promo=promoDiscount();
   $('cartbar').style.display=n?'flex':'none';
-  $('cartinfo').textContent='購物車 '+n+' 件・'+money(cartTotal());
+  $('cartinfo').textContent='購物車 '+n+' 件・'+money(cartTotal()-promo)+(promo?'（親子裝95折 -'+money(promo)+'）':'');
 }
 function openModal(html){$('sheet').innerHTML=html;$('modal').style.display='flex'}
 function closeModal(){$('modal').style.display='none'}
@@ -366,7 +401,7 @@ function openCheckout(){
     '<div id="shipinfo"></div>'+
     '<label>備註</label><input id="co_note" placeholder="IG帳號｜尺寸｜出貨日期">'+
     '<details style="margin:14px 0 4px"><summary style="padding:10px 0">更多（選填）</summary>'+
-    '<label>折扣金額</label><input id="co_discount" type="number" value="0" min="0" oninput="updShip()">'+
+    '<label>其他折扣金額（親子裝95折已自動計算）</label><input id="co_discount" type="number" value="0" min="0" oninput="updShip()">'+
     '<label>收件人姓名</label><input id="co_name"><label>電話</label><input id="co_phone">'+
     '<label>地址</label><input id="co_addr"></details>'+
     '<button class="btn" style="width:100%;padding:16px;font-size:18px;margin-top:28px" onclick="doCheckout()">確認售出</button>');
@@ -380,12 +415,16 @@ function updDelivery(){
   sel.innerHTML=opts(list,cur);updShip();
 }
 function updShip(){
-  var goods=cartTotal()-Math.min(+($('co_discount')?$('co_discount').value:0)||0,cartTotal());
+  var sub=cartTotal(),promo=promoDiscount();
+  var manual=Math.min(Math.max(+($('co_discount')?$('co_discount').value:0)||0,0),Math.max(sub-promo,0));
+  var goods=sub-promo-manual;
   var d=$('co_delivery').value,s=S.settings;
   var hasPre=cart.some(function(l){return l.fulfillment==='預購'});
   var igPickup=$('co_channel').value==='IG私訊訂購'&&d==='自取';
   var ship=igPickup?0:(hasPre?(goods>=s.free_shipping_threshold?0:+s.shipping_fee):(d==='寄送'?(goods>=s.free_shipping_threshold?0:+s.shipping_fee):0));
-  $('shipinfo').innerHTML='<div class="card" style="margin:8px 0">商品 '+money(goods)+'・運費 '+
+  $('shipinfo').innerHTML='<div class="card" style="margin:8px 0">'+
+    (promo||manual?'小計 '+money(sub)+(promo?'・親子裝95折 -'+money(promo):'')+(manual?'・其他折扣 -'+money(manual):'')+'<br>':'')+
+    '商品 '+money(goods)+'・運費 '+
     (hasPre&&!igPickup?(ship===0?'免運（滿 '+s.free_shipping_threshold+'）':money(ship)+'（含預購商品，還差 '+money(s.free_shipping_threshold-goods)+' 免運）'):(d==='寄送'?(ship===0?'免運（滿 '+s.free_shipping_threshold+'）':money(ship)+'（還差 '+money(s.free_shipping_threshold-goods)+' 免運）'):'0（'+d+'）'))+
     '<div class="big">應收 '+money(goods+ship)+'</div></div>';
 }
@@ -602,7 +641,7 @@ function vRecords(){
       esc(i.category)+' '+esc(i.pattern)+' '+esc(i.size)+' ×'+i.qty+
       ' <span class="tag '+(i.fulfillment==='預購'?'pre':'')+'">'+i.fulfillment+'</span></span><span>'+money(i.total)+'</span>'+
       (i.status==='active'?'<button class="btn2 btnS" onclick="if(confirm(\'退掉這一列？\'))voidItem('+i.id+')">退貨</button>':'')+'</div>'}).join('')+
-    '<div class="row"><span class="grow muted">運費 '+money(o.shipping_fee)+'</span><b>總額 '+money(o.total)+'</b>'+
+    '<div class="row"><span class="grow muted">'+(+o.promo_discount>0?'親子裝95折 -'+money(o.promo_discount)+'・':'')+'運費 '+money(o.shipping_fee)+'</span><b>總額 '+money(o.total)+'</b>'+
     (o.status==='active'?'<button class="btn2 btnS danger" onclick="if(confirm(\'整筆作廢？\'))voidOrd('+o.id+')">整筆作廢</button>':'')+'</div></div>'}).join('')
     :'<div class="card muted">還沒有訂單。</div>';
 }
@@ -702,8 +741,8 @@ function addStaff(){call('saveStaff',{email:$('sf_email').value,name:$('sf_name'
   .then(function(){toast('已儲存');return reload()}).catch(function(e){toast(e.message)})}
 function exportProducts(){csvDownload('MOGU_商品庫存.csv',[['品項','花色','尺寸','售價','成本','庫存','安全庫存']]
   .concat(activeProducts().map(function(p){return[p.category,p.pattern,p.size,p.price,p.cost,p.stock,p.safety_stock]})))}
-function exportOrders(){csvDownload('MOGU_訂單.csv',[['訂單','時間','通路','付款','取貨','小計','折扣','運費','總額','狀態']]
-  .concat(S.orders.map(function(o){return[o.id,o.created_at,o.channel,o.payment,o.delivery_method,o.subtotal,o.discount,o.shipping_fee,o.total,o.status]})))}
+function exportOrders(){csvDownload('MOGU_訂單.csv',[['訂單','時間','通路','付款','取貨','小計','折扣','親子裝95折','運費','總額','狀態']]
+  .concat(S.orders.map(function(o){return[o.id,o.created_at,o.channel,o.payment,o.delivery_method,o.subtotal,o.discount,o.promo_discount||0,o.shipping_fee,o.total,o.status]})))}
 function exportQueue(){csvDownload('MOGU_排單.csv',[['排單序號','訂單','品項','花色','尺寸','數量','金額','狀態','收件人','電話','地址']]
   .concat(S.preorders.map(function(r){var o=orderById(r.order_id);
     return[r.queue_no,r.order_id,r.category,r.pattern,r.size,r.qty,r.total,STATUS[r.status],o.customer_name,o.customer_phone,o.customer_address]})))}
