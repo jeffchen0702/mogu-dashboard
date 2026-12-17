@@ -476,8 +476,9 @@ function saveCustomer(orderId){call('updateCustomer',orderId,{customerName:$('cu
 function vStock(){
   var cats=['全部'];activeProducts().forEach(function(p){if(cats.indexOf(p.category)<0)cats.push(p.category)});
   var order=['XS','S','S+','M','M+','L','XL','XL+','單一尺寸'];
-  var sizes=['全部尺寸'];activeProducts().forEach(function(p){if(p.size&&p.size!=='無尺寸'&&sizes.indexOf(p.size)<0)sizes.push(p.size)});
+  var sizes=['全部尺寸'];activeProducts().forEach(function(p){if(p.category!=='選物'&&p.size&&p.size!=='無尺寸'&&sizes.indexOf(p.size)<0)sizes.push(p.size)});
   sizes.sort(function(a,b){return (a==='全部尺寸'?-1:order.indexOf(a))-(b==='全部尺寸'?-1:order.indexOf(b))});
+  if(sizes.indexOf(stockSize)<0)stockSize='全部尺寸';
   var groups={},keys=[];
   activeProducts().forEach(function(p){
     if(stockCat!=='全部'&&p.category!==stockCat)return;
