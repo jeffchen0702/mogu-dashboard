@@ -108,6 +108,7 @@ var RPC={
   setPreorderStatus:function(id,st){return rpc('set_preorder_status',{p_id:id,p_status:st})},
   updateCustomer:function(id,f){return rpc('update_customer',{p_order_id:id,fields:f})},
   markPaid:function(id){return rpc('mark_paid',{p_order_id:id})},
+  updateOrder:function(p){return rpc('update_order',{payload:p})},
   adjustStock:function(id,t,q,n){return rpc('adjust_stock',{p_product_id:id,p_type:t,p_qty:q,p_note:n||''})},
   addProduct:function(p){return rpc('add_product',{payload:p})},
   updateProduct:function(p){return rpc('update_product',{payload:p})},
@@ -235,7 +236,7 @@ function patterns(c){var m={};activeProducts().filter(function(p){return p.categ
   (m[p.pattern]=m[p.pattern]||[]).push(p)});return m}
 function photoUrl(p){var r=(S.photos||[]).filter(function(x){return x.category===p.category&&x.pattern===p.pattern&&x.data})[0];return r?r.data:''}
 function orderById(id){return S.orders.filter(function(o){return +o.id===+id})[0]||{}}
-var TABS=[['home','首頁','🏠'],['sell','銷售','🛍️'],['queue','排單','📋'],['stock','庫存','📦'],['records','紀錄','🧾'],['split','分帳','💰'],['more','更多','⚙️']];
+var TABS=[['home','首頁','🏠'],['sell','銷售','🛍️'],['queue','排單','📋'],['stock','庫存','📦'],['records','訂單','🧾'],['split','分帳','💰'],['more','更多','⚙️']];
 function render(){
   $('who').textContent=S.user.name+(S.user.role==='owner'?'（老闆）':S.user.role==='developer'?'（開發者）':'');
   var pending=Object.keys(S.preorders.filter(function(r){return['pending','making','waiting','done'].indexOf(r.status)>=0}).reduce(function(a,r){a[r.order_id]=1;return a},{})).length;
@@ -354,6 +355,9 @@ function promoCalc(channel){
     var p=S.products.filter(function(x){return x.id===l.productId})[0];
     if(p)items.push({category:p.category,pattern:p.pattern,size:p.size,price:+p.price,qty:l.qty});
   });
+  return promoCalcItems(items,channel);
+}
+function promoCalcItems(items,channel){
   var detail=[],total=0;
   function add(name,disc){if(disc>0){detail.push({name:name,discount:disc});total+=disc}}
   function pair95(listA,listB){
@@ -529,9 +533,11 @@ function vQueue(){
         (o.paid===false?'<span class="tag self">未付款</span>':'<span class="tag">已付款</span>')+'</div>'+
         '<div class="muted">收件：'+esc(o.customer_name||'未填')+' '+esc(o.customer_phone||'')+' '+esc(o.customer_address||'')+'</div>'+
         rows+
-        (anyOpen?'<div class="row" style="flex-wrap:wrap;margin-top:10px">'+
-          (o.paid===false?'<button class="btn btnS" onclick="markPaid('+oid+')">完成付款</button>':'')+
-          '<button class="btn2 btnS" onclick="editCustomer('+oid+')">收件資訊</button></div>':'')+
+        '<div class="row" style="flex-wrap:wrap;margin-top:10px">'+
+          (anyOpen&&o.paid===false?'<button class="btn btnS" onclick="markPaid('+oid+')">完成付款</button>':'')+
+          (anyOpen?'<button class="btn2 btnS" onclick="editCustomer('+oid+')">收件資訊</button>':'')+
+          ((o.settlement_id==null||o.settlement_id==='')?'<button class="btn2 btnS" onclick="editOrder('+oid+')">編輯訂單</button>':'')+
+          '</div>'+
         '</div>';
     }).join(''):'<div class="card muted">目前沒有符合的待處理訂單。</div>');
 }
@@ -662,6 +668,145 @@ function doEditProduct(id,archive){
       .then(save).catch(function(e){toast(e.message)})};
     img.src=rd.result};rd.readAsDataURL(file);}
   else save();}
+/* ---------- 編輯訂單（訂單頁與排單共用） ---------- */
+var editOid=null,editLines=[],editMeta={},editOrigTotal=0,editAdj=0,editTotalDirty=false;
+function prodById(id){return S.products.filter(function(p){return +p.id===+id})[0]}
+function editCats(){
+  var order=['漁夫帽','棒球帽','翻翻三角巾','小花領圍兜','飛行帽','魔法圍巾','配件','選物'],out=[];
+  order.forEach(function(c){if(activeProducts().some(function(p){return p.category===c}))out.push(c)});
+  activeProducts().forEach(function(p){if(out.indexOf(p.category)<0)out.push(p.category)});
+  return out;
+}
+function editOrder(oid){
+  var o=orderById(oid);
+  editOid=oid;editOrigTotal=+o.total;editAdj=+o.manual_adjustment||0;editTotalDirty=false;
+  editMeta={channel:o.channel,payment:o.payment,delivery:o.delivery_method,note:o.customer_note||''};
+  editLines=S.orderItems.filter(function(i){return +i.order_id===+oid&&i.status==='active'})
+    .map(function(i){
+      return {itemId:+i.id,productId:+i.product_id,qty:+i.qty,fulfillment:i.fulfillment,
+        unitPrice:+i.unit_price,manualAlloc:+i.discount-(+i.promo_discount||0),
+        locked:S.preorders.some(function(r){return +r.order_item_id===+i.id&&
+          (r.status==='shipped'||r.status==='picked')})};
+    });
+  renderEdit();
+}
+function renderEdit(){
+  var deliveryList=editMeta.channel==='市集'?['寄送','現場帶走']:['寄送','自取'];
+  if(deliveryList.indexOf(editMeta.delivery)<0)editMeta.delivery=deliveryList[0];
+  var linesHtml=editLines.map(function(l,i){
+    var p=prodById(l.productId)||{category:'',pattern:'',size:'',price:l.unitPrice,stock:0};
+    var pats=[],sizes=[];
+    activeProducts().forEach(function(x){
+      if(x.category===p.category&&pats.indexOf(x.pattern)<0)pats.push(x.pattern)});
+    if(pats.indexOf(p.pattern)<0)pats.push(p.pattern);
+    activeProducts().forEach(function(x){
+      if(x.category===p.category&&x.pattern===p.pattern)sizes.push(x)});
+    if(!sizes.some(function(x){return +x.id===+l.productId}))sizes.push(p);
+    var dis=l.locked?'disabled':'';
+    return '<div style="border:1px solid #e7dbc8;border-radius:14px;padding:10px;margin:8px 0;background:#fffaf3">'+
+      (l.locked?'<div class="muted">已寄出/已自取，不能更改</div>':'')+
+      '<div class="row"><select class="grow" '+dis+' onchange="editLineCat('+i+',this.value)">'+
+        opts(editCats(),p.category)+'</select>'+
+      '<select class="grow" '+dis+' onchange="editLinePattern('+i+',this.value)">'+
+        opts(pats,p.pattern)+'</select></div>'+
+      '<div class="row"><select class="grow" '+dis+' onchange="editLineSize('+i+',this.value)">'+
+        sizes.map(function(x){return '<option value="'+x.id+'" '+(+x.id===+l.productId?'selected':'')+'>'+
+          esc(x.size||'無尺寸')+'（庫存 '+x.stock+'）</option>'}).join('')+'</select>'+
+      '<select style="width:110px;flex:0 0 110px" '+dis+' onchange="editLines['+i+'].fulfillment=this.value;updEditSummary()">'+
+        opts(['現貨','預購'],l.fulfillment)+'</select></div>'+
+      '<div class="row"><button class="btn2 btnS" '+dis+' onclick="editQty('+i+',-1)">－</button>'+
+      '<b style="min-width:36px;text-align:center">'+l.qty+'</b>'+
+      '<button class="btn2 btnS" '+dis+' onclick="editQty('+i+',1)">＋</button>'+
+      '<span class="grow muted">'+(l.itemId?'單價 '+money(l.unitPrice)+'（改尺寸/花色不補不退）':'售價 '+money(p.price))+'</span>'+
+      (l.locked?'':'<button class="btn2 btnS danger" onclick="editDel('+i+')">刪除</button>')+
+      '</div></div>';
+  }).join('');
+  openModal('<h3>編輯訂單 #'+editOid+'</h3>'+
+    '<div class="row"><select id="ed_channel" class="grow" onchange="editMeta.channel=this.value;renderEdit()">'+
+      opts(['市集','IG私訊訂購'],editMeta.channel)+'</select>'+
+    '<select id="ed_payment" class="grow" onchange="editMeta.payment=this.value">'+
+      opts(['現金','轉帳'],editMeta.payment)+'</select>'+
+    '<select id="ed_delivery" class="grow" onchange="editMeta.delivery=this.value;updEditSummary()">'+
+      opts(deliveryList,editMeta.delivery)+'</select></div>'+
+    '<label>備註</label><input id="ed_note" value="'+esc(editMeta.note)+'" oninput="editMeta.note=this.value">'+
+    linesHtml+
+    '<button class="btn2" style="width:100%" onclick="editAdd()">＋加品項</button>'+
+    '<div id="edit_summary" style="margin:12px 0"></div>'+
+    '<label>總金額（可自行調整）</label>'+
+    '<input id="edit_total" type="number" min="0" oninput="editTotalDirty=true;updEditSummary()">'+
+    '<div class="row"><button class="btn2 grow" onclick="closeModal()">取消</button>'+
+    '<button class="btn grow" onclick="saveEdit()">儲存</button></div>');
+  updEditSummary();
+}
+function editLineCat(i,cat){
+  var p=activeProducts().filter(function(x){return x.category===cat})[0];
+  if(p)editLines[i].productId=+p.id;
+  renderEdit();
+}
+function editLinePattern(i,pat){
+  var cur=prodById(editLines[i].productId);
+  var list=activeProducts().filter(function(x){
+    return x.category===(cur?cur.category:'')&&x.pattern===pat});
+  var p=list.filter(function(x){return cur&&x.size===cur.size})[0]||list[0];
+  if(p)editLines[i].productId=+p.id;
+  renderEdit();
+}
+function editLineSize(i,pid){editLines[i].productId=+pid;renderEdit()}
+function editQty(i,d){
+  editLines[i].qty+=d;
+  if(editLines[i].qty<1)editLines[i].qty=1;
+  renderEdit();
+}
+function editDel(i){
+  if(editLines.length<=1){toast('訂單至少要有一件商品');return}
+  if(confirm('刪除這一列？等同退貨，庫存會還原')){editLines.splice(i,1);renderEdit()}
+}
+function editAdd(){
+  var p=activeProducts().filter(function(x){return x.stock>0})[0]||activeProducts()[0];
+  if(!p){toast('沒有可加入的商品');return}
+  editLines.push({itemId:null,productId:+p.id,qty:1,
+    fulfillment:p.stock>0?'現貨':'預購',unitPrice:+p.price,manualAlloc:0,locked:false});
+  renderEdit();
+}
+function updEditSummary(){
+  var items=editLines.map(function(l){
+    var p=prodById(l.productId)||{};
+    return {category:p.category,pattern:p.pattern,size:p.size,
+      price:l.itemId?l.unitPrice:+p.price,qty:l.qty};
+  });
+  var sub=items.reduce(function(a,x){return a+x.price*x.qty},0);
+  var pc=promoCalcItems(items,editMeta.channel);
+  var manual=editLines.reduce(function(a,l){return a+(l.manualAlloc||0)},0);
+  var goods=sub-pc.total-manual;
+  var hasPre=editLines.some(function(l){return l.fulfillment==='預購'});
+  var igPickup=editMeta.channel==='IG私訊訂購'&&editMeta.delivery==='自取';
+  var s=S.settings;
+  var ship=igPickup?0:(hasPre?(goods>=s.free_shipping_threshold?0:+s.shipping_fee):
+    (editMeta.delivery==='寄送'?(goods>=s.free_shipping_threshold?0:+s.shipping_fee):0));
+  var computed=goods+ship;
+  if(!editTotalDirty)$('edit_total').value=computed+editAdj;
+  var total=+$('edit_total').value||0;
+  var adjNow=total-computed;
+  var diff=total-editOrigTotal;
+  $('edit_summary').innerHTML='<div class="card" style="margin:0">小計 '+money(sub)+
+    (pc.total?'・'+promoText(pc.detail):'')+
+    (manual?'・其他折扣 -'+money(manual):'')+
+    '<br>商品 '+money(goods)+'・運費 '+money(ship)+
+    (adjNow?'・金額調整 '+(adjNow>0?'+':'')+money(adjNow):'')+
+    '<div class="big">總額 '+money(total)+'</div>'+
+    '<div class="muted">原訂單 '+money(editOrigTotal)+'・'+
+    (diff>0?'應補 '+money(diff):diff<0?'應退 '+money(-diff):'金額不變')+'</div></div>';
+}
+function saveEdit(){
+  var payload={orderId:editOid,channel:editMeta.channel,payment:editMeta.payment,
+    deliveryMethod:editMeta.delivery,customerNote:editMeta.note,
+    totalOverride:+$('edit_total').value||0,
+    lines:editLines.map(function(l){return {itemId:l.itemId,productId:l.productId,
+      qty:l.qty,fulfillment:l.fulfillment}})};
+  call('updateOrder',payload).then(function(r){
+    closeModal();toast('已儲存，總額 '+money(r.total));return reload();
+  }).catch(function(e){toast(e.message)});
+}
 function vRecords(){
   var orders=S.orders.slice().sort(function(a,b){return b.id-a.id});
   $('app').innerHTML=orders.length?orders.map(function(o){
@@ -676,7 +821,8 @@ function vRecords(){
       esc(i.category)+' '+esc(i.pattern)+' '+esc(i.size)+' ×'+i.qty+
       ' <span class="tag '+(i.fulfillment==='預購'?'pre':'')+'">'+i.fulfillment+'</span></span><span>'+money(i.total)+'</span>'+
       (i.status==='active'?'<button class="btn2 btnS" onclick="if(confirm(\'退掉這一列？\'))voidItem('+i.id+')">退貨</button>':'')+'</div>'}).join('')+
-    '<div class="row"><span class="grow muted">'+(+o.promo_discount>0?((o.promo_detail&&o.promo_detail.length)?promoText(o.promo_detail):'優惠 -'+money(o.promo_discount))+'・':'')+'運費 '+money(o.shipping_fee)+'</span><b>總額 '+money(o.total)+'</b>'+
+    '<div class="row"><span class="grow muted">'+(+o.promo_discount>0?((o.promo_detail&&o.promo_detail.length)?promoText(o.promo_detail):'優惠 -'+money(o.promo_discount))+'・':'')+'運費 '+money(o.shipping_fee)+(+o.manual_adjustment?'・金額調整 '+(+o.manual_adjustment>0?'+':'')+money(o.manual_adjustment):'')+'</span><b>總額 '+money(o.total)+'</b>'+
+    (o.status==='active'&&(o.settlement_id==null||o.settlement_id==='')?'<button class="btn2 btnS" onclick="editOrder('+o.id+')">編輯訂單</button>':'')+
     (o.status==='active'?'<button class="btn2 btnS danger" onclick="if(confirm(\'整筆作廢？\'))voidOrd('+o.id+')">整筆作廢</button>':'')+'</div></div>'}).join('')
     :'<div class="card muted">還沒有訂單。</div>';
 }
