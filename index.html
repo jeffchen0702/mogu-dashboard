@@ -42,7 +42,7 @@ nav button .bdg{position:absolute;top:4px;right:calc(50% - 24px);background:#b32
 .sheet{background:#fff;width:100%;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px}
 @media(min-width:700px){.modal{align-items:center;justify-content:center}.sheet{max-width:560px;border-radius:18px}}
 .tag{display:inline-block;background:#f1e7da;border-radius:6px;padding:2px 7px;font-size:12px;margin-right:4px}
-.tag.pre{background:#fde8d7}.tag.self{background:#ffe1a8;font-weight:700}
+.tag.pre{background:#fde8d7}.tag.self{background:#ffe1a8;font-weight:700}.tag.unpaid{background:#b3261e;color:#fff;font-weight:700}
 .big{font-size:28px;font-weight:800}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 4px;border-bottom:1px solid #eee;text-align:left}
 #toast{position:fixed;top:60px;left:50%;transform:translateX(-50%);background:#2b2620;color:#fff;padding:10px 16px;border-radius:999px;display:none;z-index:20;max-width:92vw;text-align:center}
@@ -530,7 +530,7 @@ function vQueue(){
         (o.customer_note?' <span style="display:inline-block;background:#ffe9b8;color:#7a4a00;font-weight:700;font-size:16px;padding:3px 10px;border-radius:999px;vertical-align:2px">📌 '+esc(o.customer_note)+'</span>':'')+'</span>'+
         '<span class="muted">'+items.length+' 件 · '+money(o.total||0)+'</span></div>'+
         '<div class="muted">'+esc(o.channel||'')+'・'+esc(o.payment||'')+'・'+esc(o.delivery_method||'')+' '+
-        (o.paid===false?'<span class="tag self">未付款</span>':'<span class="tag">已付款</span>')+'</div>'+
+        (o.paid===false?'<span class="tag unpaid">未付款</span>':'<span class="tag">已付款</span>')+'</div>'+
         '<div class="muted">收件：'+esc(o.customer_name||'未填')+' '+esc(o.customer_phone||'')+' '+esc(o.customer_address||'')+'</div>'+
         rows+
         '<div class="row" style="flex-wrap:wrap;margin-top:10px">'+
@@ -817,7 +817,7 @@ function vRecords(){
     '<span class="muted">'+new Date(o.created_at).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})+'</span></div>'+
     '<div class="muted">'+esc(o.channel)+'・'+esc(o.payment)+'・'+esc(o.delivery_method)+
     (o.settlement_id!==''&&o.settlement_id!=null?'・已結算 #'+o.settlement_id:'')+
-    (o.status==='void'?'・已作廢':'')+(o.paid===false?' <span class="tag self">未付款</span>':'')+'</div>'+
+    (o.status==='void'?'・已作廢':'')+(o.paid===false?' <span class="tag unpaid">未付款</span>':'')+'</div>'+
     items.map(function(i){return '<div class="row"><span class="grow" style="'+(i.status!=='active'?'text-decoration:line-through':'')+'">'+
       esc(i.category)+' '+esc(i.pattern)+' '+esc(i.size)+' ×'+i.qty+
       ' <span class="tag '+(i.fulfillment==='預購'?'pre':'')+'">'+i.fulfillment+'</span></span><span>'+money(i.total)+'</span>'+
