@@ -352,6 +352,9 @@ function preLimitForm(cat,pat){
         '<input type="checkbox" class="pl_size" value="'+esc(z)+'" '+(on?'checked':'')+
         ' style="width:22px;height:22px;margin:0">'+esc(z||'無尺寸')+'</label>';
     }).join('')+
+    '<label style="display:flex;align-items:center;gap:8px;font-size:16px;color:#b3261e;padding:10px 0 2px">'+
+      '<input type="checkbox" id="pl_fabric" '+(l.fabric_low?'checked':'')+
+      ' style="width:22px;height:22px;margin:0">布料不足需確認（銷售頁顯示小字提醒）</label>'+
     '<button class="btn" style="width:100%;margin-top:12px" onclick="savePreLimit(\''+
       esc(cat)+'\',\''+esc(pat)+'\')">儲存</button>');
 }
@@ -360,7 +363,8 @@ function savePreLimit(cat,pat){
   var checked=boxes.filter(function(b){return b.checked}).map(function(b){return b.value});
   call('setPreorderLimit',{category:cat,pattern:pat,
     limitQty:$('pl_limit').value,
-    allowedSizes:checked.length===boxes.length?null:checked})
+    allowedSizes:checked.length===boxes.length?null:checked,
+    fabricLow:$('pl_fabric').checked})
   .then(function(){closeModal();toast('預購設定已儲存');return reload()})
   .catch(function(e){toast(e.message)});
 }
@@ -379,6 +383,7 @@ function vSell(){
             p.size+'・'+p.stock+'</button>'}).join('')+'</div>'+
         '<div class="muted">'+money(sel.price)+'・庫存 '+sel.stock+
         (preRem!==null?'・預購剩 '+preRem+' 件':'')+'</div>'+
+        ((preLimit(cat,name)||{}).fabric_low?'<div style="color:#b3261e;font-size:13px;font-weight:700">布料不足需確認</div>':'')+
         '<div class="row">'+(+sel.stock>0?'<button class="btn btnS grow" onclick="addCart('+sel.id+',\'現貨\')">現貨</button>':'<button class="btn btnS grow" disabled style="opacity:.35;box-shadow:none">缺貨</button>')+
         (preOk?'<button class="btn2 btnS grow" onclick="addCart('+sel.id+',\'預購\')">預購</button>'
           :'<button class="btn2 btnS grow" disabled style="opacity:.35">'+(preSizeAllowed(sel)?'預購額滿':'不開放預購')+'</button>')+
@@ -657,6 +662,7 @@ function vStock(){
         return '<div class="row"><span class="grow muted">'+
           (rem!==null?'預購上限 '+l.limit_qty+' 件・剩 '+rem+' 件':
             (l&&l.allowed_sizes&&l.allowed_sizes.length?'可預購尺寸：'+l.allowed_sizes.join('、'):'預購不限量'))+
+          (l&&l.fabric_low?' <span class="tag unpaid">布料不足需確認</span>':'')+
           '</span><button class="btn2 btnS" onclick="preLimitForm(\''+esc(g.category)+'\',\''+esc(g.pattern)+'\')">預購設定</button></div>'})()+
       items.map(function(p){
         return '<div class="row" style="border-top:1px solid #f0e6d6;padding-top:8px">'+

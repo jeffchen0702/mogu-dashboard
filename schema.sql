@@ -55,6 +55,7 @@ create table if not exists public.preorder_limits (
   pattern       text not null,
   limit_qty     integer check (limit_qty is null or limit_qty >= 0),
   allowed_sizes text[],
+  fabric_low    boolean not null default false,
   updated_at    timestamptz not null default now(),
   primary key (category, pattern)
 );
@@ -360,12 +361,13 @@ begin
     select array_agg(x) into sizes
       from jsonb_array_elements_text(payload -> 'allowedSizes') x;
   end if;
-  insert into public.preorder_limits (category, pattern, limit_qty, allowed_sizes, updated_at)
+  insert into public.preorder_limits (category, pattern, limit_qty, allowed_sizes, fabric_low, updated_at)
   values (payload ->> 'category', payload ->> 'pattern',
-          nullif(payload ->> 'limitQty', '')::integer, sizes, now())
+          nullif(payload ->> 'limitQty', '')::integer, sizes,
+          coalesce((payload ->> 'fabricLow')::boolean, false), now())
   on conflict (category, pattern) do update
     set limit_qty = excluded.limit_qty, allowed_sizes = excluded.allowed_sizes,
-        updated_at = now();
+        fabric_low = excluded.fabric_low, updated_at = now();
   return jsonb_build_object('ok', true);
 end $$;
 
