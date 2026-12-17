@@ -49,6 +49,17 @@ create table if not exists public.products (
 );
 create index if not exists products_cat_pattern_idx on public.products (category, pattern);
 
+-- ---------- 預購上限（布料有限，照花色總量＋可預購尺寸） ----------
+create table if not exists public.preorder_limits (
+  category      text not null,
+  pattern       text not null,
+  limit_qty     integer check (limit_qty is null or limit_qty >= 0),
+  allowed_sizes text[],
+  updated_at    timestamptz not null default now(),
+  primary key (category, pattern)
+);
+
+
 create table if not exists public.category_prices (
   category text not null,
   size     text not null,
@@ -238,6 +249,7 @@ alter table public.order_items     enable row level security;
 alter table public.preorders       enable row level security;
 alter table public.expenses        enable row level security;
 alter table public.movements       enable row level security;
+alter table public.preorder_limits enable row level security;
 
 -- staff：本人可讀自己那列（登入後查白名單用），owner/developer 可讀全部
 drop policy if exists staff_select on public.staff;
@@ -252,7 +264,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['settings','products','category_prices','photos','settlements',
-                           'orders','order_items','preorders','expenses','movements']
+                           'orders','order_items','preorders','expenses','movements','preorder_limits']
   loop
     execute format('drop policy if exists %I on public.%I', t || '_select', t);
     execute format('create policy %I on public.%I for select to authenticated using (public.is_staff())',
@@ -305,6 +317,57 @@ returns numeric language sql stable security definer set search_path = public as
     else public.setting_num('shipping_fee', 45)
   end
 $$;
+
+-- 檢查某花色預購額度（need=本次要加的件數；exclude_order=編輯訂單時排除該單既有預購）
+create or replace function public.check_preorder_quota(p_category text, p_pattern text,
+                                                       p_need integer, p_exclude_order bigint)
+returns void language plpgsql stable security definer set search_path = public as $$
+declare lim integer; used integer;
+begin
+  select limit_qty into lim from public.preorder_limits
+   where category = p_category and pattern = p_pattern;
+  if lim is null then return; end if;
+  select coalesce(sum(qty), 0) into used
+    from public.order_items
+   where category = p_category and pattern = p_pattern
+     and fulfillment = '預購' and status = 'active'
+     and (p_exclude_order is null or order_id <> p_exclude_order);
+  if used + p_need > lim then
+    raise exception '預購額滿：% % 上限 % 件，已預購 % 件，只剩 % 件',
+      p_category, p_pattern, lim, used, greatest(lim - used, 0);
+  end if;
+end $$;
+
+create or replace function public.check_preorder_size(p_category text, p_pattern text, p_size text)
+returns void language plpgsql stable security definer set search_path = public as $$
+declare allowed text[];
+begin
+  select allowed_sizes into allowed from public.preorder_limits
+   where category = p_category and pattern = p_pattern;
+  if allowed is not null and not (p_size = any(allowed)) then
+    raise exception '此尺寸已不開放預購：% % %（布料不足，只剩小尺寸）',
+      p_category, p_pattern, p_size;
+  end if;
+end $$;
+
+create or replace function public.set_preorder_limit(payload jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare sizes text[];
+begin
+  perform public.require_staff();
+  if payload -> 'allowedSizes' is not null
+     and jsonb_typeof(payload -> 'allowedSizes') = 'array' then
+    select array_agg(x) into sizes
+      from jsonb_array_elements_text(payload -> 'allowedSizes') x;
+  end if;
+  insert into public.preorder_limits (category, pattern, limit_qty, allowed_sizes, updated_at)
+  values (payload ->> 'category', payload ->> 'pattern',
+          nullif(payload ->> 'limitQty', '')::integer, sizes, now())
+  on conflict (category, pattern) do update
+    set limit_qty = excluded.limit_qty, allowed_sizes = excluded.allowed_sizes,
+        updated_at = now();
+  return jsonb_build_object('ok', true);
+end $$;
 
 -- ---------- 優惠（自動配對，只折配對商品，退貨重算） ----------
 -- 1. 親子裝95折：選物 MIMIRO親子裝、MIMIRO披風+圍巾親子裝，寵物＋主人各一件，不同色也算，兩組分開配
@@ -503,6 +566,7 @@ declare
   promo_items jsonb := '[]'::jsonb;
   promo_result jsonb;
   promo_alloc numeric[] := '{}';
+  q record;
   goods     numeric;
   delivery  text;
   shipping  numeric;
@@ -544,6 +608,23 @@ begin
   loop
     raise exception '庫存不足：% % % 只剩 % 件，請改預購或減少數量',
       prod.category, prod.pattern, prod.size, prod.stock;
+  end loop;
+
+  -- 預購上限檢查（照花色總量＋可預購尺寸）
+  for q in
+    select p.category as cat, p.pattern as pat, sum((l ->> 'qty')::integer) as need
+      from jsonb_array_elements(lines) l
+      join public.products p on p.id = (l ->> 'productId')::bigint
+     where l ->> 'fulfillment' = '預購'
+     group by 1, 2
+  loop
+    perform public.check_preorder_quota(q.cat, q.pat, q.need::integer, null);
+  end loop;
+  for line in select * from jsonb_array_elements(lines) loop
+    if line ->> 'fulfillment' = '預購' then
+      select * into prod from public.products where id = (line ->> 'productId')::bigint;
+      perform public.check_preorder_size(prod.category, prod.pattern, prod.size);
+    end if;
   end loop;
 
   promo_result := public.promo_calc(promo_items, coalesce(payload ->> 'channel', '市集'));
@@ -803,7 +884,7 @@ declare
   new_channel text; new_delivery text;
   needs_queue boolean; new_kind text; new_status text;
   after_stock integer; item_id bigint; computed numeric; adj numeric;
-  changed boolean;
+  changed boolean; q record;
 begin
   select * into o from public.orders where id = oid for update;
   if not found then raise exception '找不到訂單'; end if;
@@ -845,6 +926,31 @@ begin
               or item.fulfillment <> line ->> 'fulfillment') then
         raise exception '已寄出/已自取的品項不能更改：% % %',
           item.category, item.pattern, item.size;
+      end if;
+    end if;
+  end loop;
+
+  -- 預購上限檢查（編輯後該花色預購總量；尺寸只檢查新增/變更的列）
+  for q in
+    select p.category as cat, p.pattern as pat, sum((l ->> 'qty')::integer) as need
+      from jsonb_array_elements(payload -> 'lines') l
+      join public.products p on p.id = (l ->> 'productId')::bigint
+     where l ->> 'fulfillment' = '預購'
+     group by 1, 2
+  loop
+    perform public.check_preorder_quota(q.cat, q.pat, q.need::integer, oid);
+  end loop;
+  for line in select * from jsonb_array_elements(payload -> 'lines') loop
+    if line ->> 'fulfillment' = '預購' then
+      changed := true;
+      if line ->> 'itemId' is not null then
+        select * into item from public.order_items where id = (line ->> 'itemId')::bigint;
+        changed := item.product_id is distinct from (line ->> 'productId')::bigint
+          or item.fulfillment <> '預購';
+      end if;
+      if changed then
+        select * into prod from public.products where id = (line ->> 'productId')::bigint;
+        perform public.check_preorder_size(prod.category, prod.pattern, prod.size);
       end if;
     end if;
   end loop;
@@ -1250,7 +1356,7 @@ begin
   foreach f in array array[
     'checkout(jsonb)','void_order_item(bigint)','void_order(bigint)',
     'set_preorder_status(bigint,text)','update_customer(bigint,jsonb)','mark_paid(bigint)',
-    'update_order(jsonb)',
+    'update_order(jsonb)','set_preorder_limit(jsonb)',
     'adjust_stock(bigint,text,integer,text)','add_product(jsonb)','update_product(jsonb)',
     'set_category_prices(text,jsonb,boolean)','upload_photo(text,text,text)',
     'delete_photo(text,text)','save_expense(jsonb)','delete_expense(bigint)',
@@ -1265,7 +1371,7 @@ end $$;
 -- ---------- 資料表權限（RLS 之外再明確授權，不依賴 Supabase 預設） ----------
 grant select on public.staff, public.settings, public.products, public.category_prices,
   public.photos, public.settlements, public.orders, public.order_items,
-  public.preorders, public.expenses, public.movements to authenticated;
+  public.preorders, public.expenses, public.movements, public.preorder_limits to authenticated;
 grant insert, update, delete on public.staff, public.settings, public.products,
   public.category_prices, public.photos to authenticated;
 
