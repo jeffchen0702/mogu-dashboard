@@ -521,7 +521,7 @@ function vQueue(){
         if((r.status==='waiting'||r.status==='done')&&orderMaking(r.order_id))
           btns+='<span class="tag">等其他品項製作完成</span>';
         if((r.status==='waiting'||r.status==='done')&&!orderMaking(r.order_id))
-          btns+='<button class="btn btnS" onclick="setPre('+r.id+',\''+((o.delivery_method==='自取'||o.delivery_method==='現場帶走')?'picked':'shipped')+'\')">'+((o.delivery_method==='自取'||o.delivery_method==='現場帶走')?'已自取':'已寄出')+'</button>';
+          btns+='<button class="btn btnS" onclick="setPre('+r.id+',\''+((o.delivery_method==='自取'||o.delivery_method==='現場帶走')?'picked':'shipped')+'\')">'+((o.delivery_method==='自取'||o.delivery_method==='現場帶走')?'待自取':'待寄出')+'</button>';
         if(['shipped','picked','cancelled'].indexOf(r.status)<0)
           btns+='<button class="btn2 btnS danger" onclick="if(confirm(\'取消這一件？對應銷售會作廢\'))setPre('+r.id+',\'cancelled\')">取消此件</button>';
         return '<div style="padding:9px 0;border-top:1px dashed #e8d5c0">'+
