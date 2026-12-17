@@ -488,7 +488,7 @@ function queueMatch(r,f){var o=orderById(r.order_id);
   if(f==='todo')return open;
   if(f==='making')return['pending','making'].indexOf(r.status)>=0;
   if(f==='ship')return open&&o.delivery_method==='寄送'&&['waiting','done'].indexOf(r.status)>=0;
-  if(f==='pickup')return open&&o.delivery_method==='自取'&&['waiting','done'].indexOf(r.status)>=0;
+  if(f==='pickup')return open&&(o.delivery_method==='自取'||o.delivery_method==='現場帶走')&&['waiting','done'].indexOf(r.status)>=0;
   if(f==='unpaid')return open&&o.paid===false;
   if(f==='done')return['shipped','picked'].indexOf(r.status)>=0;
   return true}
@@ -512,12 +512,12 @@ function vQueue(){
       var items=groups[oid],o=orderById(oid);
       var anyOpen=items.some(function(r){return ['shipped','picked','cancelled'].indexOf(r.status)<0});
       var rows=items.map(function(r){
-        var st=r.status==='waiting'?(o.delivery_method==='自取'?'待自取':'待寄送'):STATUS[r.status];
+        var st=r.status==='waiting'?((o.delivery_method==='自取'||o.delivery_method==='現場帶走')?'待自取':'待寄送'):STATUS[r.status];
         var btns='';
         if(r.status==='pending')btns+='<button class="btn btnS" onclick="setPre('+r.id+',\'making\')">開始製作</button>';
         if(r.status==='making')btns+='<button class="btn btnS" onclick="setPre('+r.id+',\'done\')">製作完成</button>';
         if(r.status==='waiting'||r.status==='done')
-          btns+='<button class="btn btnS" onclick="setPre('+r.id+',\''+(o.delivery_method==='自取'?'picked':'shipped')+'\')">'+(o.delivery_method==='自取'?'已自取':'已寄出')+'</button>';
+          btns+='<button class="btn btnS" onclick="setPre('+r.id+',\''+((o.delivery_method==='自取'||o.delivery_method==='現場帶走')?'picked':'shipped')+'\')">'+((o.delivery_method==='自取'||o.delivery_method==='現場帶走')?'已自取':'已寄出')+'</button>';
         if(['shipped','picked','cancelled'].indexOf(r.status)<0)
           btns+='<button class="btn2 btnS danger" onclick="if(confirm(\'取消這一件？對應銷售會作廢\'))setPre('+r.id+',\'cancelled\')">取消此件</button>';
         return '<div style="padding:9px 0;border-top:1px dashed #e8d5c0">'+
@@ -817,12 +817,13 @@ function vRecords(){
     '<span class="muted">'+new Date(o.created_at).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})+'</span></div>'+
     '<div class="muted">'+esc(o.channel)+'・'+esc(o.payment)+'・'+esc(o.delivery_method)+
     (o.settlement_id!==''&&o.settlement_id!=null?'・已結算 #'+o.settlement_id:'')+
-    (o.status==='void'?'・已作廢':'')+'</div>'+
+    (o.status==='void'?'・已作廢':'')+(o.paid===false?' <span class="tag self">未付款</span>':'')+'</div>'+
     items.map(function(i){return '<div class="row"><span class="grow" style="'+(i.status!=='active'?'text-decoration:line-through':'')+'">'+
       esc(i.category)+' '+esc(i.pattern)+' '+esc(i.size)+' ×'+i.qty+
       ' <span class="tag '+(i.fulfillment==='預購'?'pre':'')+'">'+i.fulfillment+'</span></span><span>'+money(i.total)+'</span>'+
       (i.status==='active'?'<button class="btn2 btnS" onclick="if(confirm(\'退掉這一列？\'))voidItem('+i.id+')">退貨</button>':'')+'</div>'}).join('')+
     '<div class="row"><span class="grow muted">'+(+o.promo_discount>0?((o.promo_detail&&o.promo_detail.length)?promoText(o.promo_detail):'優惠 -'+money(o.promo_discount))+'・':'')+'運費 '+money(o.shipping_fee)+(+o.manual_adjustment?'・金額調整 '+(+o.manual_adjustment>0?'+':'')+money(o.manual_adjustment):'')+'</span><b>總額 '+money(o.total)+'</b>'+
+    (o.status==='active'&&o.paid===false?'<button class="btn btnS" onclick="markPaid('+o.id+')">完成付款</button>':'')+
     (o.status==='active'&&(o.settlement_id==null||o.settlement_id==='')?'<button class="btn2 btnS" onclick="editOrder('+o.id+')">編輯訂單</button>':'')+
     (o.status==='active'?'<button class="btn2 btnS danger" onclick="if(confirm(\'整筆作廢？\'))voidOrd('+o.id+')">整筆作廢</button>':'')+'</div></div>'}).join('')
     :'<div class="card muted">還沒有訂單。</div>';

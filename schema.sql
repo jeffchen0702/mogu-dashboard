@@ -613,8 +613,9 @@ begin
     returning id into new_item;
 
     if line ->> 'fulfillment' = '現貨' then
-      if coalesce(payload ->> 'channel', '市集') = 'IG私訊訂購'
-         and delivery in ('寄送','自取') then
+      if (coalesce(payload ->> 'channel', '市集') = 'IG私訊訂購'
+          and delivery in ('寄送','自取'))
+         or not coalesce((payload ->> 'paid')::boolean, true) then
         insert into public.preorders (order_id, order_item_id, product_id, category,
             pattern, size, qty, total, kind, status)
         values (new_order, new_item, prod.id, prod.category, prod.pattern, prod.size,
@@ -866,9 +867,10 @@ begin
     select * into prod from public.products where id = (line ->> 'productId')::bigint;
     if not found then raise exception '找不到商品'; end if;
     needs_queue := line ->> 'fulfillment' = '預購'
-      or (new_channel = 'IG私訊訂購' and new_delivery in ('寄送','自取'));
+      or (new_channel = 'IG私訊訂購' and new_delivery in ('寄送','自取'))
+      or not o.paid;
     new_kind := case when line ->> 'fulfillment' = '預購' then '預購製作'
-                     when new_delivery = '自取' then '現貨自取'
+                     when new_delivery in ('自取','現場帶走') then '現貨自取'
                      else '現貨寄送' end;
     new_status := case when line ->> 'fulfillment' = '預購' then 'pending'
                        else 'waiting' end;
