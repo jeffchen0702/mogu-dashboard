@@ -374,7 +374,7 @@ function promoCalcItems(items,channel){
         listA.reduce(function(a,x){return a+x.qty},0),
         listB.reduce(function(a,x){return a+x.qty},0));
     });
-    return paired-Math.round(paired*0.95);
+    return paired-Math.floor(paired*0.95);
   }
   var parent=0;
   ['MIMIRO親子裝','MIMIRO披風+圍巾親子裝'].forEach(function(pat){

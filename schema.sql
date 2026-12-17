@@ -311,7 +311,7 @@ $$;
 -- 2. 帽子＋領巾95折：漁夫帽/棒球帽 ＋ 小花領圍兜/翻翻三角巾，各一件不限花色（市集、IG 都適用）
 -- 3. 飛行帽加購圍巾折100：通路市集，飛行帽＋魔法圍巾各一件不限花色，每組折 100（折在圍巾上）
 -- 4. 飛行帽＋魔法圍巾95折：通路 IG私訊訂購，同花色各一件
--- 配對數 = 兩邊件數較少者，價格高者先配；95 折折後金額四捨五入到元
+-- 配對數 = 兩邊件數較少者，價格高者先配；95 折折後金額無條件捨去到元（不進位）
 create or replace function public.parent_child_side(p_category text, p_pattern text, p_size text)
 returns text language sql immutable as $$
   select case
@@ -417,7 +417,7 @@ begin
       into is_a, is_b from generate_series(1, n) k;
     paired := public.promo_paired(prices, qtys, is_a, is_b);
     sub := 0; for i in 1 .. n loop sub := sub + prices[i] * paired[i]; end loop;
-    disc := sub - round(sub * 0.95);
+    disc := sub - floor(sub * 0.95);
     if disc > 0 then
       part := public.promo_allocate(prices, paired, disc);
       for i in 1 .. n loop alloc[i] := alloc[i] + part[i]; end loop;
@@ -431,7 +431,7 @@ begin
     into is_a, is_b from generate_series(1, n) k;
   paired := public.promo_paired(prices, qtys, is_a, is_b);
   sub := 0; for i in 1 .. n loop sub := sub + prices[i] * paired[i]; end loop;
-  disc := sub - round(sub * 0.95);
+  disc := sub - floor(sub * 0.95);
   if disc > 0 then
     part := public.promo_allocate(prices, paired, disc);
     for i in 1 .. n loop alloc[i] := alloc[i] + part[i]; end loop;
@@ -463,7 +463,7 @@ begin
         into is_a, is_b from generate_series(1, n) k;
       paired := public.promo_paired(prices, qtys, is_a, is_b);
       sub := 0; for i in 1 .. n loop sub := sub + prices[i] * paired[i]; end loop;
-      disc := sub - round(sub * 0.95);
+      disc := sub - floor(sub * 0.95);
       if disc > 0 then
         part := public.promo_allocate(prices, paired, disc);
         for i in 1 .. n loop alloc[i] := alloc[i] + part[i]; end loop;
