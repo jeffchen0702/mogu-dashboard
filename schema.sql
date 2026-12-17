@@ -934,13 +934,20 @@ begin
 
   -- 預購上限檢查（編輯後該花色預購總量；尺寸只檢查新增/變更的列）
   for q in
-    select p.category as cat, p.pattern as pat, sum((l ->> 'qty')::integer) as need
+    select p.category as cat, p.pattern as pat, sum((l ->> 'qty')::integer) as need,
+           coalesce((select sum(oi.qty) from public.order_items oi
+                      where oi.order_id = oid and oi.category = p.category
+                        and oi.pattern = p.pattern and oi.fulfillment = '預購'
+                        and oi.status = 'active'), 0) as orig_need
       from jsonb_array_elements(payload -> 'lines') l
       join public.products p on p.id = (l ->> 'productId')::bigint
      where l ->> 'fulfillment' = '預購'
      group by 1, 2
   loop
-    perform public.check_preorder_quota(q.cat, q.pat, q.need::integer, oid);
+    -- 已成立訂單不受新上限影響：只有預購件數增加時才檢查額度
+    if q.need > q.orig_need then
+      perform public.check_preorder_quota(q.cat, q.pat, q.need::integer, oid);
+    end if;
   end loop;
   for line in select * from jsonb_array_elements(payload -> 'lines') loop
     if line ->> 'fulfillment' = '預購' then
