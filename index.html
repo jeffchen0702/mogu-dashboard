@@ -341,7 +341,7 @@ function preLimitForm(cat,pat){
     if(p.category===cat&&p.pattern===pat&&sizes.indexOf(p.size)<0)sizes.push(p.size)});
   var used=preUsed(cat,pat);
   openModal('<h3>預購設定（'+esc(cat)+' '+esc(pat)+'）</h3>'+
-    '<div class="muted">目前已預購 '+used+' 件。布料快沒時可取消大尺寸，只開放小尺寸預購。</div>'+
+    '<div class="muted">目前已預購 '+used+' 件。</div>'+
     '<label>預購上限（件，空白＝不限量）</label>'+
     '<input id="pl_limit" type="number" min="0" value="'+
       (l.limit_qty==null||l.limit_qty===''?'':l.limit_qty)+'">'+
@@ -354,7 +354,7 @@ function preLimitForm(cat,pat){
     }).join('')+
     '<label style="display:flex;align-items:center;gap:8px;font-size:16px;color:#b3261e;padding:10px 0 2px">'+
       '<input type="checkbox" id="pl_fabric" '+(l.fabric_low?'checked':'')+
-      ' style="width:22px;height:22px;margin:0">布料不足需確認（銷售頁顯示小字提醒）</label>'+
+      ' style="width:22px;height:22px;margin:0">布料不足需確認</label>'+
     '<button class="btn" style="width:100%;margin-top:12px" onclick="savePreLimit(\''+
       esc(cat)+'\',\''+esc(pat)+'\')">儲存</button>');
 }
