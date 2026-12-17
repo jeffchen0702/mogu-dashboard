@@ -94,6 +94,7 @@ create table if not exists public.orders (
   subtotal         numeric(12,2) not null default 0,
   discount         numeric(12,2) not null default 0,
   promo_discount   numeric(12,2) not null default 0,
+  promo_detail     jsonb not null default '[]'::jsonb,
   shipping_fee     numeric(12,2) not null default 0,
   total            numeric(12,2) not null default 0,
   status           text not null default 'active' check (status in ('active','void')),
@@ -304,7 +305,12 @@ returns numeric language sql stable security definer set search_path = public as
   end
 $$;
 
--- ---------- 親子裝 95 折（選物兩組，寵物＋主人各一件，不同色也算） ----------
+-- ---------- 優惠（自動配對，只折配對商品，退貨重算） ----------
+-- 1. 親子裝95折：選物 MIMIRO親子裝、MIMIRO披風+圍巾親子裝，寵物＋主人各一件，不同色也算，兩組分開配
+-- 2. 帽子＋領巾95折：漁夫帽/棒球帽 ＋ 小花領圍兜/翻翻三角巾，各一件不限花色（市集、IG 都適用）
+-- 3. 飛行帽加購圍巾折100：通路市集，飛行帽＋魔法圍巾各一件不限花色，每組折 100（折在圍巾上）
+-- 4. 飛行帽＋魔法圍巾95折：通路 IG私訊訂購，同花色各一件
+-- 配對數 = 兩邊件數較少者，價格高者先配；95 折折後金額四捨五入到元
 create or replace function public.parent_child_side(p_category text, p_pattern text, p_size text)
 returns text language sql immutable as $$
   select case
@@ -316,73 +322,167 @@ returns text language sql immutable as $$
     else null end
 $$;
 
--- p_items: [{category,pattern,size,price,qty}, ...]，回傳 {discount, alloc:[每列分攤]}
--- 只折配對的兩件；兩組分開配對；配對數 = min(寵物件數, 主人件數)；折後金額四捨五入到元
-create or replace function public.parent_child_promo(p_items jsonb)
+-- 依兩邊旗標配對，回傳每列配對件數（價格高者先配）
+create or replace function public.promo_paired(p_prices numeric[], p_qtys integer[],
+                                                p_is_a boolean[], p_is_b boolean[])
+returns integer[] language plpgsql immutable as $$
+declare
+  n integer := coalesce(array_length(p_qtys, 1), 0);
+  paired integer[] := array_fill(0, array[greatest(coalesce(array_length(p_qtys, 1), 0), 1)]);
+  pairs integer; remaining integer; side integer; idx integer; take integer;
+begin
+  if n = 0 then return '{}'::integer[]; end if;
+  pairs := least(
+    coalesce((select sum(p_qtys[k]) from generate_series(1, n) k where p_is_a[k]), 0),
+    coalesce((select sum(p_qtys[k]) from generate_series(1, n) k where p_is_b[k]), 0));
+  if pairs = 0 then return paired; end if;
+  for side in 1 .. 2 loop
+    remaining := pairs;
+    for idx in
+      select k from generate_series(1, n) k
+       where (side = 1 and p_is_a[k]) or (side = 2 and p_is_b[k])
+       order by p_prices[k] desc, k
+    loop
+      take := least(p_qtys[idx], remaining);
+      paired[idx] := take;
+      remaining := remaining - take;
+      exit when remaining = 0;
+    end loop;
+  end loop;
+  return paired;
+end $$;
+
+-- 把折扣依配對金額比例分攤到各列（最大餘數法，合計精確）
+create or replace function public.promo_allocate(p_prices numeric[], p_paired integer[],
+                                                  p_discount numeric)
+returns numeric[] language plpgsql immutable as $$
+declare
+  n integer := coalesce(array_length(p_paired, 1), 0);
+  alloc numeric[] := array_fill(0::numeric, array[greatest(coalesce(array_length(p_paired, 1), 0), 1)]);
+  frac numeric[] := array_fill(0::numeric, array[greatest(coalesce(array_length(p_paired, 1), 0), 1)]);
+  paired_subtotal numeric := 0; remain integer; i integer; idx integer; raw numeric;
+begin
+  if n = 0 then return '{}'::numeric[]; end if;
+  for i in 1 .. n loop paired_subtotal := paired_subtotal + p_prices[i] * p_paired[i]; end loop;
+  if p_discount <= 0 or paired_subtotal <= 0 then return alloc; end if;
+  remain := p_discount::integer;
+  for i in 1 .. n loop
+    if p_paired[i] > 0 then
+      raw := p_discount * p_prices[i] * p_paired[i] / paired_subtotal;
+      alloc[i] := floor(raw);
+      frac[i] := raw - floor(raw);
+      remain := remain - alloc[i]::integer;
+    end if;
+  end loop;
+  for idx in
+    select k from generate_series(1, n) k
+     where p_paired[k] > 0
+     order by frac[k] desc, k
+     limit greatest(remain, 0)
+  loop
+    alloc[idx] := alloc[idx] + 1;
+  end loop;
+  return alloc;
+end $$;
+
+-- p_items: [{category,pattern,size,price,qty}, ...]
+-- 回傳 {discount, alloc:[每列分攤], detail:[{name,discount}]}
+create or replace function public.promo_calc(p_items jsonb, p_channel text)
 returns jsonb language plpgsql immutable as $$
 declare
   n integer := jsonb_array_length(coalesce(p_items, '[]'::jsonb));
-  pats text[]; sides text[]; prices numeric[]; qtys integer[];
-  paired_qty integer[]; alloc numeric[]; frac numeric[];
-  total_discount numeric := 0;
-  pat text; side text; pairs integer; remaining integer;
-  idx integer; take integer; i integer;
-  paired_subtotal numeric; pat_discount numeric; remain integer; raw numeric;
+  cats text[]; pats text[]; sizes text[]; prices numeric[]; qtys integer[];
+  is_a boolean[]; is_b boolean[]; paired integer[]; part numeric[];
+  alloc numeric[]; detail jsonb := '[]'::jsonb;
+  d_parent numeric := 0; d_hatbib numeric := 0; d_flight100 numeric := 0; d_flight95 numeric := 0;
+  pat text; sub numeric; disc numeric; i integer; pairs integer;
 begin
-  if n = 0 then return jsonb_build_object('discount', 0, 'alloc', '[]'::jsonb); end if;
-  select array_agg(x ->> 'pattern' order by ord),
-         array_agg(public.parent_child_side(x ->> 'category', x ->> 'pattern', x ->> 'size') order by ord),
+  if n = 0 then
+    return jsonb_build_object('discount', 0, 'alloc', '[]'::jsonb, 'detail', '[]'::jsonb);
+  end if;
+  select array_agg(x ->> 'category' order by ord),
+         array_agg(x ->> 'pattern' order by ord),
+         array_agg(x ->> 'size' order by ord),
          array_agg((x ->> 'price')::numeric order by ord),
          array_agg((x ->> 'qty')::integer order by ord)
-    into pats, sides, prices, qtys
+    into cats, pats, sizes, prices, qtys
     from jsonb_array_elements(p_items) with ordinality as u(x, ord);
-  paired_qty := array_fill(0, array[n]);
   alloc := array_fill(0::numeric, array[n]);
-  frac := array_fill(0::numeric, array[n]);
+
+  -- 1. 親子裝95折（兩組分開配）
   foreach pat in array array['MIMIRO親子裝', 'MIMIRO披風+圍巾親子裝'] loop
-    pairs := least(
-      coalesce((select sum(qtys[k]) from generate_series(1, n) k where pats[k] = pat and sides[k] = 'pet'), 0),
-      coalesce((select sum(qtys[k]) from generate_series(1, n) k where pats[k] = pat and sides[k] = 'owner'), 0));
-    if pairs > 0 then
-      foreach side in array array['pet', 'owner'] loop
-        remaining := pairs;
-        for idx in
-          select k from generate_series(1, n) k
-           where pats[k] = pat and sides[k] = side
-           order by prices[k] desc, k
-        loop
-          take := least(qtys[idx], remaining);
-          paired_qty[idx] := take;
-          remaining := remaining - take;
-          exit when remaining = 0;
-        end loop;
-      end loop;
-      paired_subtotal := 0;
-      for i in 1 .. n loop
-        if pats[i] = pat then paired_subtotal := paired_subtotal + prices[i] * paired_qty[i]; end if;
-      end loop;
-      pat_discount := paired_subtotal - round(paired_subtotal * 0.95);
-      total_discount := total_discount + pat_discount;
-      remain := pat_discount::integer;
-      for i in 1 .. n loop
-        if pats[i] = pat and paired_qty[i] > 0 then
-          raw := pat_discount * prices[i] * paired_qty[i] / paired_subtotal;
-          alloc[i] := floor(raw);
-          frac[i] := raw - floor(raw);
-          remain := remain - alloc[i]::integer;
-        end if;
-      end loop;
-      for idx in
-        select k from generate_series(1, n) k
-         where pats[k] = pat and paired_qty[k] > 0
-         order by frac[k] desc, k
-         limit greatest(remain, 0)
-      loop
-        alloc[idx] := alloc[idx] + 1;
-      end loop;
+    select array_agg(coalesce(pats[k] = pat and public.parent_child_side(cats[k], pats[k], sizes[k]) = 'pet', false) order by k),
+           array_agg(coalesce(pats[k] = pat and public.parent_child_side(cats[k], pats[k], sizes[k]) = 'owner', false) order by k)
+      into is_a, is_b from generate_series(1, n) k;
+    paired := public.promo_paired(prices, qtys, is_a, is_b);
+    sub := 0; for i in 1 .. n loop sub := sub + prices[i] * paired[i]; end loop;
+    disc := sub - round(sub * 0.95);
+    if disc > 0 then
+      part := public.promo_allocate(prices, paired, disc);
+      for i in 1 .. n loop alloc[i] := alloc[i] + part[i]; end loop;
+      d_parent := d_parent + disc;
     end if;
   end loop;
-  return jsonb_build_object('discount', total_discount, 'alloc', to_jsonb(alloc));
+
+  -- 2. 帽子＋領巾95折
+  select array_agg(cats[k] in ('漁夫帽', '棒球帽') order by k),
+         array_agg(cats[k] in ('小花領圍兜', '翻翻三角巾') order by k)
+    into is_a, is_b from generate_series(1, n) k;
+  paired := public.promo_paired(prices, qtys, is_a, is_b);
+  sub := 0; for i in 1 .. n loop sub := sub + prices[i] * paired[i]; end loop;
+  disc := sub - round(sub * 0.95);
+  if disc > 0 then
+    part := public.promo_allocate(prices, paired, disc);
+    for i in 1 .. n loop alloc[i] := alloc[i] + part[i]; end loop;
+    d_hatbib := disc;
+  end if;
+
+  if coalesce(p_channel, '市集') = '市集' then
+    -- 3. 飛行帽加購圍巾折100（折在圍巾列）
+    select array_agg(cats[k] = '飛行帽' order by k),
+           array_agg(cats[k] = '魔法圍巾' order by k)
+      into is_a, is_b from generate_series(1, n) k;
+    paired := public.promo_paired(prices, qtys, is_a, is_b);
+    pairs := 0; for i in 1 .. n loop if is_a[i] then pairs := pairs + paired[i]; end if; end loop;
+    disc := 100 * pairs;
+    if disc > 0 then
+      for i in 1 .. n loop if is_a[i] then paired[i] := 0; end if; end loop;
+      part := public.promo_allocate(prices, paired, disc);
+      for i in 1 .. n loop alloc[i] := alloc[i] + part[i]; end loop;
+      d_flight100 := disc;
+    end if;
+  else
+    -- 4. 線上飛行帽＋魔法圍巾95折（同花色分開配）
+    for pat in
+      select distinct pats[k] from generate_series(1, n) k
+       where cats[k] in ('飛行帽', '魔法圍巾')
+    loop
+      select array_agg(coalesce(cats[k] = '飛行帽' and pats[k] = pat, false) order by k),
+             array_agg(coalesce(cats[k] = '魔法圍巾' and pats[k] = pat, false) order by k)
+        into is_a, is_b from generate_series(1, n) k;
+      paired := public.promo_paired(prices, qtys, is_a, is_b);
+      sub := 0; for i in 1 .. n loop sub := sub + prices[i] * paired[i]; end loop;
+      disc := sub - round(sub * 0.95);
+      if disc > 0 then
+        part := public.promo_allocate(prices, paired, disc);
+        for i in 1 .. n loop alloc[i] := alloc[i] + part[i]; end loop;
+        d_flight95 := d_flight95 + disc;
+      end if;
+    end loop;
+  end if;
+
+  if d_parent > 0 then
+    detail := detail || jsonb_build_object('name', '親子裝95折', 'discount', d_parent); end if;
+  if d_hatbib > 0 then
+    detail := detail || jsonb_build_object('name', '帽子＋領巾95折', 'discount', d_hatbib); end if;
+  if d_flight100 > 0 then
+    detail := detail || jsonb_build_object('name', '飛行帽加購圍巾折100', 'discount', d_flight100); end if;
+  if d_flight95 > 0 then
+    detail := detail || jsonb_build_object('name', '飛行帽＋魔法圍巾95折', 'discount', d_flight95); end if;
+
+  return jsonb_build_object(
+    'discount', d_parent + d_hatbib + d_flight100 + d_flight95,
+    'alloc', to_jsonb(alloc), 'detail', detail);
 end $$;
 
 -- ---------- 結帳 ----------
@@ -445,7 +545,7 @@ begin
       prod.category, prod.pattern, prod.size, prod.stock;
   end loop;
 
-  promo_result := public.parent_child_promo(promo_items);
+  promo_result := public.promo_calc(promo_items, coalesce(payload ->> 'channel', '市集'));
   promo := (promo_result ->> 'discount')::numeric;
   select array_agg(x::numeric order by ord) into promo_alloc
     from jsonb_array_elements_text(promo_result -> 'alloc') with ordinality as u(x, ord);
@@ -467,7 +567,7 @@ begin
       then public.setting_num('shipping_fee', 45)
     else public.shipping_for(delivery, goods) end;
 
-  -- 手動折扣依各列金額比例分攤（最大餘數法，合計精確）；親子裝折扣只分攤到配對列
+  -- 手動折扣依各列金額比例分攤（最大餘數法，合計精確）；優惠折扣只分攤到配對列
   alloc := array_fill(0::numeric, array[array_length(amounts, 1)]);
   if manual_discount > 0 and subtotal > 0 then
     remain := manual_discount::integer;
@@ -488,10 +588,10 @@ begin
   end loop;
 
   insert into public.orders (channel, payment, delivery_method, subtotal, discount,
-      promo_discount, shipping_fee, total, status, operator_email, operator_name,
+      promo_discount, promo_detail, shipping_fee, total, status, operator_email, operator_name,
       customer_name, customer_phone, customer_address, customer_note, note, paid, paid_at)
   values (coalesce(payload ->> 'channel', '市集'), coalesce(payload ->> 'payment', '現金'),
-      delivery, subtotal, discount, promo, shipping, goods + shipping, 'active',
+      delivery, subtotal, discount, promo, promo_result -> 'detail', shipping, goods + shipping, 'active',
       me.email, me.name,
       coalesce(payload ->> 'customerName', ''), coalesce(payload ->> 'customerPhone', ''),
       coalesce(payload ->> 'customerAddress', ''), coalesce(payload ->> 'customerNote', ''),
@@ -557,7 +657,7 @@ declare
   manual_allocs numeric[] := '{}'; i integer;
 begin
   select * into o from public.orders where id = p_order_id for update;
-  -- 退貨後依剩餘商品重算親子裝 95 折（配對被拆掉就取消）；手動折扣分攤保留
+  -- 退貨後依剩餘商品與原通路重算優惠（配對被拆掉就取消）；手動折扣分攤保留
   select coalesce(jsonb_agg(jsonb_build_object(
            'category', category, 'pattern', pattern, 'size', size,
            'price', unit_price, 'qty', qty) order by id), '[]'::jsonb),
@@ -565,7 +665,7 @@ begin
          coalesce(array_agg(discount - promo_discount order by id), '{}')
     into promo_items, item_ids, manual_allocs
     from public.order_items where order_id = p_order_id and status = 'active';
-  promo_result := public.parent_child_promo(promo_items);
+  promo_result := public.promo_calc(promo_items, o.channel);
   promo := (promo_result ->> 'discount')::numeric;
   select array_agg(x::numeric order by ord) into promo_alloc
     from jsonb_array_elements_text(promo_result -> 'alloc') with ordinality as u(x, ord);
@@ -591,7 +691,8 @@ begin
                then public.setting_num('shipping_fee', 45)
                else public.shipping_for(o.delivery_method, goods) end;
   update public.orders
-     set subtotal = sub, discount = disc, promo_discount = promo, shipping_fee = ship,
+     set subtotal = sub, discount = disc, promo_discount = promo,
+         promo_detail = promo_result -> 'detail', shipping_fee = ship,
          total = goods + ship, status = case when cnt > 0 then 'active' else 'void' end
    where id = p_order_id;
 end $$;
