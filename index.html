@@ -110,6 +110,7 @@ var RPC={
   markPaid:function(id){return rpc('mark_paid',{p_order_id:id})},
   updateOrder:function(p){return rpc('update_order',{payload:p})},
   setPreorderLimit:function(p){return rpc('set_preorder_limit',{payload:p})},
+  setPatternOrder:function(p){return rpc('set_pattern_order',{payload:p})},
   adjustStock:function(id,t,q,n){return rpc('adjust_stock',{p_product_id:id,p_type:t,p_qty:q,p_note:n||''})},
   addProduct:function(p){return rpc('add_product',{payload:p})},
   updateProduct:function(p){return rpc('update_product',{payload:p})},
@@ -132,7 +133,7 @@ function norm(rows){return rows.map(function(r){var o={};
 function getState(){
   return Promise.all([
     sel('products','id'),sel('category_prices'),sel('orders','id'),sel('order_items','id'),
-    sel('preorders','queue_no'),sel('expenses','id'),sel('settlements','id'),sel('preorder_limits'),
+    sel('preorders','queue_no'),sel('expenses','id'),sel('settlements','id'),sel('preorder_limits'),sel('pattern_order'),
     sb.from('movements').select('*').order('id',{ascending:false}).limit(200)
       .then(function(r){if(r.error)throw new Error(r.error.message);
         return r.data.slice().reverse();}),
@@ -140,12 +141,12 @@ function getState(){
     (me.role==='owner'||me.role==='developer')?sel('staff'):Promise.resolve([])
   ]).then(function(a){
     var settings={free_shipping_threshold:1500,shipping_fee:45,hat_fee:180};
-    a[9].forEach(function(r){settings[r.key]=isNaN(Number(r.value))?r.value:Number(r.value)});
+    a[10].forEach(function(r){settings[r.key]=isNaN(Number(r.value))?r.value:Number(r.value)});
     return {user:me,settings:settings,
       categories:['飛行帽','魔法圍巾','漁夫帽','棒球帽','小花領圍兜','翻翻三角巾','選物','配件'],
       products:norm(a[0]),categoryPrices:norm(a[1]),orders:norm(a[2]),
       orderItems:norm(a[3]),preorders:norm(a[4]),expenses:norm(a[5]),
-      settlements:norm(a[6]),movements:norm(a[8]),staff:norm(a[11]),photos:norm(a[10]),preorderLimits:norm(a[7])};
+      settlements:norm(a[6]),movements:norm(a[9]),staff:norm(a[12]),photos:norm(a[11]),preorderLimits:norm(a[7]),patternOrder:norm(a[8])};
   });
 }
 function call(fn){var a=[].slice.call(arguments,1);
@@ -233,7 +234,28 @@ function queueReload(){if(busy||!S)return;
   clearTimeout(rtTimer);rtTimer=setTimeout(function(){if(!busy)reload()},800);}
 function isOwner(){return (S.user.role==='owner'||S.user.role==='developer')&&viewRole==='owner'}
 function activeProducts(){return S.products.filter(function(p){return String(p.archived).toUpperCase()!=='TRUE'})}
-function patterns(c){var m={};activeProducts().filter(function(p){return p.category===c}).forEach(function(p){
+/* ---------- 花色顯示順序 ---------- */
+function patternSortVal(cat,pat){
+  var r=(S.patternOrder||[]).filter(function(x){
+    return x.category===cat&&x.pattern===pat})[0];
+  return r?+r.sort_order:9999;
+}
+function sortedPatternNames(cat){
+  var names=[];
+  activeProducts().forEach(function(p){
+    if(p.category===cat&&names.indexOf(p.pattern)<0)names.push(p.pattern)});
+  return names.sort(function(a,b){
+    return patternSortVal(cat,a)-patternSortVal(cat,b)});
+}
+function movePattern(cat,pat,dir){
+  var names=sortedPatternNames(cat),i=names.indexOf(pat),j=i+dir;
+  if(j<0||j>=names.length)return;
+  var t=names[i];names[i]=names[j];names[j]=t;
+  call('setPatternOrder',{category:cat,patterns:names})
+    .then(function(){return reload()}).catch(function(e){toast(e.message)});
+}
+function patterns(c){var m={};sortedPatternNames(c).forEach(function(name){m[name]=[]});
+  activeProducts().filter(function(p){return p.category===c}).forEach(function(p){
   (m[p.pattern]=m[p.pattern]||[]).push(p)});return m}
 function photoUrl(p){var rows=(S.photos||[]).filter(function(x){
     return x.category===p.category&&x.pattern===p.pattern&&x.data});
@@ -647,6 +669,10 @@ function vStock(){
     if(!groups[k]){groups[k]={category:p.category,pattern:p.pattern,items:[],photo:''};keys.push(k)}
     groups[k].items.push(p);var ph=(S.photos||[]).filter(function(x){return x.category===p.category&&x.pattern===p.pattern&&x.data})[0];if(ph)groups[k].photo=ph.data;
   });
+  keys.sort(function(a,b){var ga=groups[a],gb=groups[b];
+    var ca=S.categories.indexOf(ga.category),cb=S.categories.indexOf(gb.category);
+    if(ca!==cb)return ca-cb;
+    return patternSortVal(ga.category,ga.pattern)-patternSortVal(gb.category,gb.pattern)});
   var cards=keys.map(function(k){return groups[k]}).filter(function(g){
     var pool=stockSize==='全部尺寸'?g.items:g.items.filter(function(p){return p.size===stockSize});
     if(stockSize!=='全部尺寸'&&!pool.length)return false;
@@ -662,7 +688,10 @@ function vStock(){
     return '<div class="card"><div class="row">'+
       (g.photo?'<img src="'+g.photo+'" style="width:52px;height:52px;object-fit:cover;border-radius:12px">':'')+
       '<span class="grow"><b style="font-size:17px">'+esc(g.pattern)+'</b> <span class="tag">'+esc(g.category)+'</span></span>'+
-      '<span class="muted">共 <b style="color:#a8562f;font-size:17px">'+total+'</b> 件</span></div>'+
+      '<span class="muted">共 <b style="color:#a8562f;font-size:17px">'+total+'</b> 件</span>'+
+      (isOwner()?'<button class="btn2 btnS" onclick="movePattern(\''+esc(g.category)+'\',\''+esc(g.pattern)+'\',-1)">↑</button>'+
+        '<button class="btn2 btnS" onclick="movePattern(\''+esc(g.category)+'\',\''+esc(g.pattern)+'\',1)">↓</button>':'')+
+      '</div>'+
       (function(){var rem=preRemaining(g.category,g.pattern),l=preLimit(g.category,g.pattern);
         return '<div class="row"><span class="grow muted">'+
           (rem!==null?'還可預購 '+rem+' 件':

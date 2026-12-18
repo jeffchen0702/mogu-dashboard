@@ -61,6 +61,13 @@ create table if not exists public.preorder_limits (
 );
 
 
+create table if not exists public.pattern_order (
+  category   text not null,
+  pattern    text not null,
+  sort_order integer not null default 0,
+  primary key (category, pattern)
+);
+
 create table if not exists public.category_prices (
   category text not null,
   size     text not null,
@@ -252,6 +259,7 @@ alter table public.preorders       enable row level security;
 alter table public.expenses        enable row level security;
 alter table public.movements       enable row level security;
 alter table public.preorder_limits enable row level security;
+alter table public.pattern_order   enable row level security;
 
 -- staff：本人可讀自己那列（登入後查白名單用），owner/developer 可讀全部
 drop policy if exists staff_select on public.staff;
@@ -266,7 +274,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['settings','products','category_prices','photos','settlements',
-                           'orders','order_items','preorders','expenses','movements','preorder_limits']
+                           'orders','order_items','preorders','expenses','movements','preorder_limits','pattern_order']
   loop
     execute format('drop policy if exists %I on public.%I', t || '_select', t);
     execute format('create policy %I on public.%I for select to authenticated using (public.is_staff())',
@@ -369,6 +377,21 @@ begin
   on conflict (category, pattern) do update
     set limit_qty = excluded.limit_qty, allowed_sizes = excluded.allowed_sizes,
         fabric_low = excluded.fabric_low, updated_at = now();
+  return jsonb_build_object('ok', true);
+end $$;
+
+
+create or replace function public.set_pattern_order(payload jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare i integer := 0; pat text;
+begin
+  perform public.require_staff();
+  for pat in select * from jsonb_array_elements_text(payload -> 'patterns') loop
+    i := i + 1;
+    insert into public.pattern_order (category, pattern, sort_order)
+    values (payload ->> 'category', pat, i)
+    on conflict (category, pattern) do update set sort_order = excluded.sort_order;
+  end loop;
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -1367,7 +1390,7 @@ begin
   foreach f in array array[
     'checkout(jsonb)','void_order_item(bigint)','void_order(bigint)',
     'set_preorder_status(bigint,text)','update_customer(bigint,jsonb)','mark_paid(bigint)',
-    'update_order(jsonb)','set_preorder_limit(jsonb)',
+    'update_order(jsonb)','set_preorder_limit(jsonb)','set_pattern_order(jsonb)',
     'adjust_stock(bigint,text,integer,text)','add_product(jsonb)','update_product(jsonb)',
     'set_category_prices(text,jsonb,boolean)','upload_photo(text,text,text,text)',
     'delete_photo(text,text)','save_expense(jsonb)','delete_expense(bigint)',
@@ -1382,7 +1405,7 @@ end $$;
 -- ---------- 資料表權限（RLS 之外再明確授權，不依賴 Supabase 預設） ----------
 grant select on public.staff, public.settings, public.products, public.category_prices,
   public.photos, public.settlements, public.orders, public.order_items,
-  public.preorders, public.expenses, public.movements, public.preorder_limits to authenticated;
+  public.preorders, public.expenses, public.movements, public.preorder_limits, public.pattern_order to authenticated;
 grant insert, update, delete on public.staff, public.settings, public.products,
   public.category_prices, public.photos to authenticated;
 
