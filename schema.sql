@@ -72,8 +72,9 @@ create table if not exists public.category_prices (
 create table if not exists public.photos (
   category text not null,
   pattern  text not null,
+  size     text not null default '',
   data     text not null default '',
-  primary key (category, pattern)
+  primary key (category, pattern, size)
 );
 
 -- ---------- 結算（先建，orders/expenses 要參照） ----------
@@ -1177,7 +1178,7 @@ begin
 end $$;
 
 -- ---------- 花色照片 ----------
-create or replace function public.upload_photo(p_category text, p_pattern text, p_data text)
+create or replace function public.upload_photo(p_category text, p_pattern text, p_data text, p_size text default '')
 returns jsonb language plpgsql security definer set search_path = public as $$
 begin
   perform public.require_owner();
@@ -1187,8 +1188,9 @@ begin
   if length(p_data) > 49000 then
     raise exception '照片太大，請換一張或裁切後再上傳';
   end if;
-  insert into public.photos (category, pattern, data) values (p_category, p_pattern, p_data)
-  on conflict (category, pattern) do update set data = excluded.data;
+  insert into public.photos (category, pattern, size, data)
+  values (p_category, p_pattern, coalesce(p_size, ''), p_data)
+  on conflict (category, pattern, size) do update set data = excluded.data;
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -1367,7 +1369,7 @@ begin
     'set_preorder_status(bigint,text)','update_customer(bigint,jsonb)','mark_paid(bigint)',
     'update_order(jsonb)','set_preorder_limit(jsonb)',
     'adjust_stock(bigint,text,integer,text)','add_product(jsonb)','update_product(jsonb)',
-    'set_category_prices(text,jsonb,boolean)','upload_photo(text,text,text)',
+    'set_category_prices(text,jsonb,boolean)','upload_photo(text,text,text,text)',
     'delete_photo(text,text)','save_expense(jsonb)','delete_expense(bigint)',
     'preview_settlement(text,text)','create_settlement(text,text)',
     'cancel_settlement(bigint)','save_staff(jsonb)']

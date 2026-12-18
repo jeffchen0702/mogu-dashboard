@@ -115,7 +115,7 @@ var RPC={
   updateProduct:function(p){return rpc('update_product',{payload:p})},
   deleteProduct:function(id){return rpc('delete_product',{p_id:id})},
   setCategoryPrices:function(c,pr,a){return rpc('set_category_prices',{p_category:c,prices:pr,apply_to_products:!!a})},
-  uploadPhoto:function(c,p,d){return rpc('upload_photo',{p_category:c,p_pattern:p,p_data:d})},
+  uploadPhoto:function(c,p,d,z){return rpc('upload_photo',{p_category:c,p_pattern:p,p_data:d,p_size:z||''})},
   deletePhoto:function(c,p){return rpc('delete_photo',{p_category:c,p_pattern:p})},
   saveExpense:function(p){return rpc('save_expense',{payload:p})},
   deleteExpense:function(id){return rpc('delete_expense',{p_id:id})},
@@ -235,7 +235,11 @@ function isOwner(){return (S.user.role==='owner'||S.user.role==='developer')&&vi
 function activeProducts(){return S.products.filter(function(p){return String(p.archived).toUpperCase()!=='TRUE'})}
 function patterns(c){var m={};activeProducts().filter(function(p){return p.category===c}).forEach(function(p){
   (m[p.pattern]=m[p.pattern]||[]).push(p)});return m}
-function photoUrl(p){var r=(S.photos||[]).filter(function(x){return x.category===p.category&&x.pattern===p.pattern&&x.data})[0];return r?r.data:''}
+function photoUrl(p){var rows=(S.photos||[]).filter(function(x){
+    return x.category===p.category&&x.pattern===p.pattern&&x.data});
+  var r=rows.filter(function(x){return x.size===p.size})[0]
+      ||rows.filter(function(x){return !x.size})[0];
+  return r?r.data:''}
 function orderById(id){return S.orders.filter(function(o){return +o.id===+id})[0]||{}}
 var TABS=[['home','首頁','🏠'],['sell','銷售','🛍️'],['queue','排單','📋'],['stock','庫存','📦'],['records','訂單','🧾'],['split','分帳','💰'],['more','更多','⚙️']];
 function render(){
@@ -632,7 +636,7 @@ function vStock(){
   var cats=['全部'];S.categories.forEach(function(c){if(activeProducts().some(function(p){return p.category===c}))cats.push(c)});
   activeProducts().forEach(function(p){if(cats.indexOf(p.category)<0)cats.push(p.category)});
   var order=['XS','S','S+','M','M+','L','XL','XL+','單一尺寸'];
-  var sizes=['全部尺寸'];activeProducts().forEach(function(p){if(p.category!=='選物'&&p.size&&p.size!=='無尺寸'&&sizes.indexOf(p.size)<0)sizes.push(p.size)});
+  var sizes=['全部尺寸'];activeProducts().forEach(function(p){if(order.indexOf(p.size)>=0&&sizes.indexOf(p.size)<0)sizes.push(p.size)});
   sizes.sort(function(a,b){return (a==='全部尺寸'?-1:order.indexOf(a))-(b==='全部尺寸'?-1:order.indexOf(b))});
   if(sizes.indexOf(stockSize)<0)stockSize='全部尺寸';
   var groups={},keys=[];
@@ -728,7 +732,9 @@ function editProductForm(id){var p=S.products.filter(function(x){return x.id===i
   '<label>'+(p.category==='選物'?'尺寸/顏色':'尺寸')+'</label><input id="ep_size" value="'+esc(p.size)+'">'+
   '<label>售價</label><input id="ep_price" type="number" value="'+p.price+'">'+
   '<label>成本</label><input id="ep_cost" type="number" value="'+p.cost+'">'+
-  '<label>代表照片（同花色所有尺寸共用）</label><input id="ep_photo" type="file" accept="image/*">'+
+  '<label>照片</label><input id="ep_photo" type="file" accept="image/*">'+
+  '<label style="display:flex;align-items:center;gap:8px;font-size:16px;color:#33291f;padding:8px 0 2px">'+
+  '<input type="checkbox" id="ep_photo_variant" style="width:22px;height:22px;margin:0">這張只用在這個尺寸/款式</label>'+
   '<div class="row"><button class="btn grow" onclick="doEditProduct('+id+')">儲存</button>'+
   '<button class="btn2" onclick="if(confirm(\'封存這個 SKU？\'))doEditProduct('+id+',true)">封存</button>'+
   '</div><button class="btn2 danger" style="width:100%;margin-top:12px;color:#c0392b;border-color:#e6a49c;background:#fdf0ee" onclick="if(confirm(\'確定刪除這個商品？刪掉就回不來了\'))doDeleteProduct('+id+')">刪除這個商品</button>');}
@@ -748,7 +754,8 @@ function doEditProduct(id,archive){
       cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
       var data=cv.toDataURL('image/jpeg',0.65),q=0.65;
       while(data.length>45000&&q>0.25){q-=0.1;data=cv.toDataURL('image/jpeg',q)}
-      call('uploadPhoto',$('ep_cat').value,$('ep_pattern').value,data)
+      call('uploadPhoto',$('ep_cat').value,$('ep_pattern').value,data,
+        $('ep_photo_variant').checked?$('ep_size').value:'')
       .then(save).catch(function(e){toast(e.message)})};
     img.src=rd.result};rd.readAsDataURL(file);}
   else save();}
