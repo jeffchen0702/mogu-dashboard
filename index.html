@@ -694,15 +694,18 @@ function sizesOf(c){return S.categoryPrices.filter(function(r){return r.category
 function addProductForm(){
   openModal('<h3>新增花色</h3><label>品項</label><select id="np_cat" onchange="npSizes()">'+opts(S.categories,cat)+'</select>'+
   '<label>花色名稱</label><input id="np_pattern"><label>成本（每件）</label><input id="np_cost" type="number" value="0">'+
+  '<label style="display:flex;align-items:center;gap:8px;font-size:16px;color:#33291f;padding:8px 0 2px">'+
+  '<input type="checkbox" id="np_custom" onchange="npSizes()" style="width:22px;height:22px;margin:0">自訂尺寸</label>'+
   '<div id="np_sizes"></div>'+
   '<button class="btn" style="width:100%" onclick="doAddProduct()">新增</button>');npSizes();}
-function npRow(){return '<div class="row np_row"><input class="grow np_size" placeholder="尺寸/顏色">'+
+function npRow(){return '<div class="row np_row"><input class="grow np_size" placeholder="尺寸">'+
   '<span class="muted">售價</span><input style="width:90px" class="np_price" type="number" placeholder="售價">'+
   '<span class="muted">庫存</span><input style="width:70px" class="np_stock" type="number" value="0"></div>'}
 function npAddRow(){$('np_rows').insertAdjacentHTML('beforeend',npRow())}
 function npSizes(){var c=$('np_cat').value;
-  if(c==='選物'){$('np_sizes').innerHTML='<div class="muted">可加多列不同尺寸/顏色</div><div id="np_rows">'+npRow()+'</div>'+
-    '<button class="btn2 btnS" onclick="npAddRow()">＋加一個尺寸/顏色</button>';return}
+  var custom=c==='選物'||($('np_custom')&&$('np_custom').checked);
+  if(custom){$('np_sizes').innerHTML='<div id="np_rows">'+npRow()+'</div>'+
+    '<button class="btn2 btnS" onclick="npAddRow()">＋加一個尺寸</button>';return}
   $('np_sizes').innerHTML=sizesOf(c).map(function(r){
     return '<div class="row"><b class="grow">'+r.size+'</b><span class="muted">售價</span>'+
     '<input style="width:90px" id="np_price_'+r.size+'" type="number" value="'+r.price+'">'+
@@ -710,7 +713,7 @@ function npSizes(){var c=$('np_cat').value;
 function doAddProduct(){var c=$('np_cat').value;
   if(!$('np_pattern').value.trim()){toast('請先填花色名稱');return}
   var sizes;
-  if(c==='選物'){sizes=[].map.call(document.querySelectorAll('.np_row'),function(row){
+  if(c==='選物'||($('np_custom')&&$('np_custom').checked)){sizes=[].map.call(document.querySelectorAll('.np_row'),function(row){
     return{size:row.querySelector('.np_size').value.trim()||'單一尺寸',
       price:+row.querySelector('.np_price').value||0,
       stock:+row.querySelector('.np_stock').value||0}});}
