@@ -74,6 +74,9 @@ nav button.on{background:#f3e2cf;color:#a8562f}
 .sheet{border-radius:24px 24px 0 0;padding:20px;background:#fffdf9}
 @media(min-width:700px){.sheet{border-radius:24px}}
 .tag{border-radius:999px;padding:3px 9px;background:#f3e8d8;font-weight:600}
+.btnStart{background:linear-gradient(135deg,#4a7fb5,#35618f);box-shadow:0 4px 12px rgba(53,97,143,.30)}
+.btnDone{background:linear-gradient(135deg,#4da36e,#35794e);box-shadow:0 4px 12px rgba(53,121,78,.30)}
+.tag.shipped{background:#dcefe2;color:#2e6b45}
 .big{font-size:32px;color:#a8562f}
 table{font-size:15px}td,th{padding:9px 4px;border-bottom:1px solid #f0e6d6}
 #toast{box-shadow:0 8px 24px rgba(51,41,31,.35);padding:12px 20px;font-weight:600}
@@ -613,8 +616,8 @@ function vQueue(){
       var rows=items.map(function(r){
         var st=r.status==='waiting'?((o.delivery_method==='自取'||o.delivery_method==='現場帶走')?'待自取':'待寄送'):STATUS[r.status];
         var btns='';
-        if(r.status==='pending')btns+='<button class="btn btnS" onclick="setPre('+r.id+',\'making\')">開始製作</button>';
-        if(r.status==='making')btns+='<button class="btn btnS" onclick="setPre('+r.id+',\'done\')">製作完成</button>';
+        if(r.status==='pending')btns+='<button class="btn btnS btnStart" onclick="setPre('+r.id+',\'making\')">開始製作</button>';
+        if(r.status==='making')btns+='<button class="btn btnS btnDone" onclick="setPre('+r.id+',\'done\')">製作完成</button>';
         if((r.status==='waiting'||r.status==='done')&&orderMaking(r.order_id))
           btns+='<span class="tag">等其他品項製作完成</span>';
         if((r.status==='waiting'||r.status==='done')&&!orderMaking(r.order_id))
@@ -623,7 +626,7 @@ function vQueue(){
           btns+='<button class="btn2 btnS danger" onclick="if(confirm(\'取消這一件？對應銷售會作廢\'))setPre('+r.id+',\'cancelled\')">取消此件</button>';
         return '<div style="padding:9px 0;border-top:1px dashed #e8d5c0">'+
           '<div class="row" style="justify-content:space-between"><span><b>'+esc(r.category)+' '+esc(r.pattern)+' '+esc(r.size)+'</b> ×'+r.qty+'</span><span>'+money(r.total)+'</span></div>'+
-          '<div style="margin:5px 0"><span class="tag pre">'+esc(r.kind||'預購製作')+'</span> <span class="tag">'+st+'</span></div>'+
+          '<div style="margin:5px 0"><span class="tag pre">'+esc(r.kind||'預購製作')+'</span> <span class="tag'+(['shipped','picked'].indexOf(r.status)>=0?' shipped':'')+'">'+st+'</span></div>'+
           (btns?'<div class="row" style="flex-wrap:wrap">'+btns+'</div>':'')+'</div>';
       }).join('');
       return '<div class="card">'+
