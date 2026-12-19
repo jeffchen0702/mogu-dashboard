@@ -624,10 +624,10 @@ function vQueue(){
           btns+='<button class="btn btnS" onclick="setPre('+r.id+',\''+((o.delivery_method==='自取'||o.delivery_method==='現場帶走')?'picked':'shipped')+'\')">'+((o.delivery_method==='自取'||o.delivery_method==='現場帶走')?'待自取':'待寄出')+'</button>';
         if(['shipped','picked','cancelled'].indexOf(r.status)<0)
           btns+='<button class="btn2 btnS danger" onclick="if(confirm(\'取消這一件？對應銷售會作廢\'))setPre('+r.id+',\'cancelled\')">取消此件</button>';
-        return '<div class="row" style="padding:8px 0;border-top:1px dashed #e8d5c0;align-items:center">'+
-          '<span class="grow"><b>'+esc(r.category)+' '+esc(r.pattern)+' '+esc(r.size)+'</b> ×'+r.qty+
-          '<div style="margin-top:4px"><span class="tag pre">'+esc(r.kind||'預購製作')+'</span> <span class="tag'+(['shipped','picked'].indexOf(r.status)>=0?' shipped':'')+'">'+st+'</span></div></span>'+
-          (btns?'<span style="display:flex;flex-direction:column;gap:6px">'+btns+'</span>':'')+'</div>';
+        return '<div style="padding:9px 0;border-top:1px dashed #e8d5c0">'+
+          '<div class="row" style="justify-content:space-between"><span><b>'+esc(r.category)+' '+esc(r.pattern)+' '+esc(r.size)+'</b> ×'+r.qty+'</span><span>'+money(r.total)+'</span></div>'+
+          '<div style="margin:5px 0"><span class="tag pre">'+esc(r.kind||'預購製作')+'</span> <span class="tag'+(['shipped','picked'].indexOf(r.status)>=0?' shipped':'')+'">'+st+'</span></div>'+
+          (btns?'<div class="row" style="flex-wrap:wrap">'+btns+'</div>':'')+'</div>';
       }).join('');
       return '<div class="card">'+
         '<div class="row" style="justify-content:space-between;align-items:baseline"><span><b style="font-size:20px">訂單 #'+oid+'</b>'+
