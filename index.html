@@ -694,8 +694,8 @@ function vStock(){
     return '<div class="card" style="padding:12px 14px"><div class="row">'+
       (g.photo?'<img src="'+g.photo+'" style="width:44px;height:44px;object-fit:cover;border-radius:10px">':'')+
       '<span class="grow" style="cursor:pointer" onclick="stockOpen[\''+esc(gk)+'\']=!stockOpen[\''+esc(gk)+'\'];vStock()">'+
-        '<b style="font-size:17px">'+esc(g.pattern)+'</b> <span class="tag">'+esc(g.category)+'</span>'+
-        '<div class="muted" style="font-size:13px">'+summary+'</div></span>'+
+        '<b style="font-size:18px">'+esc(g.pattern)+'</b> <span class="tag">'+esc(g.category)+'</span>'+
+        '<div style="font-size:15px;color:#6d5c49;margin-top:2px">'+summary+'</div></span>'+
       '<span class="muted">共 <b style="color:#a8562f;font-size:17px">'+total+'</b> 件</span>'+
       (isOwner()?'<button class="btn2 btnS" onclick="movePattern(\''+esc(g.category)+'\',\''+esc(g.pattern)+'\',-1)">↑</button>'+
         '<button class="btn2 btnS" onclick="movePattern(\''+esc(g.category)+'\',\''+esc(g.pattern)+'\',1)">↓</button>':'')+
