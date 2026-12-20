@@ -413,10 +413,10 @@ function preorderEta(){
     d=new Date(d.getTime()+86400000);
   }
   var days=0,wd=new Date(today+'T00:00:00Z');
-  while(wd.toISOString().slice(0,10)<target){
+  while(wd.toISOString().slice(0,10)<=target){
+    var dow=wd.getUTCDay();
+    if(dow>=1&&dow<=5)days++;
     wd=new Date(wd.getTime()+86400000);
-    var wds=wd.toISOString().slice(0,10),dow=wd.getUTCDay();
-    if(dow>=1&&dow<=5&&!(offS&&offE&&wds>=offS&&wds<=offE))days++;
   }
   var md=target?((+target.slice(5,7))+'/'+(+target.slice(8,10))):'';
   return {ahead:ahead,days:days,md:md,perDay:perDay,offS:offS,offE:offE};
