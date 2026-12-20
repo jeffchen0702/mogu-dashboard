@@ -398,9 +398,37 @@ function savePreLimit(cat,pat){
   .then(function(){closeModal();toast('預購設定已儲存');return reload()})
   .catch(function(e){toast(e.message)});
 }
+function preorderEta(){
+  var perDay=Math.max(1,parseInt(S.settings.pre_per_day)||1);
+  var offS=S.settings.pre_off_start||'',offE=S.settings.pre_off_end||'';
+  var seen={};S.preorders.forEach(function(r){
+    if(r.status==='pending'||r.status==='making')seen[r.order_id]=1});
+  var ahead=Object.keys(seen).length;
+  var today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'});
+  var d=new Date(today+'T00:00:00Z'),slot=0,target=null;
+  for(var i=0;i<365;i++){
+    var ds=d.toISOString().slice(0,10);
+    var off=offS&&offE&&ds>=offS&&ds<=offE;
+    if(!off){slot+=perDay;if(slot>ahead){target=ds;break}}
+    d=new Date(d.getTime()+86400000);
+  }
+  var days=0,wd=new Date(today+'T00:00:00Z');
+  while(wd.toISOString().slice(0,10)<target){
+    wd=new Date(wd.getTime()+86400000);
+    var wds=wd.toISOString().slice(0,10),dow=wd.getUTCDay();
+    if(dow>=1&&dow<=5&&!(offS&&offE&&wds>=offS&&wds<=offE))days++;
+  }
+  var md=target?((+target.slice(5,7))+'/'+(+target.slice(8,10))):'';
+  return {ahead:ahead,days:days,md:md,perDay:perDay,offS:offS,offE:offE};
+}
+function etaBanner(){
+  var e=preorderEta();
+  return '<div class="card" style="padding:10px 14px"><b>目前預購約 '+e.days+' 個工作天</b>'+
+    '<span class="muted">（預計 '+e.md+' 製作完成，前面還有 '+e.ahead+' 筆）</span></div>';
+}
 function vSell(){
   var pats=patterns(cat);
-  $('app').innerHTML='<div class="chips">'+S.categories.map(function(c){
+  $('app').innerHTML=etaBanner()+'<div class="chips">'+S.categories.map(function(c){
     return '<button class="chip '+(cat===c?'on':'')+'" onclick="cat=\''+c+'\';render()">'+c+'</button>'}).join('')+'</div>'+
     (Object.keys(pats).length?'<div class="grid">'+Object.keys(pats).map(function(name){
       var ps=pats[name],sel=ps.filter(function(p){return p.size===selSize[cat+name]})[0]||ps[0];
@@ -608,7 +636,7 @@ function vQueue(){
   var cnt=function(f){var seen={};S.preorders.forEach(function(r){if(queueMatch(r,f))seen[r.order_id]=1});
     if(f==='done')S.preorders.forEach(function(r){if(['pending','making','waiting','done'].indexOf(r.status)>=0)delete seen[r.order_id]});
     return Object.keys(seen).length};
-  $('app').innerHTML='<div class="chips">'+filters.map(function(f){
+  $('app').innerHTML=etaBanner()+'<div class="chips">'+filters.map(function(f){
     return '<button class="chip '+(queueFilter===f[0]?'on':'')+'" onclick="queueFilter=\''+f[0]+'\';render()">'+f[1]+' '+cnt(f[0])+'</button>'}).join('')+'</div>'+
     (ids.length?ids.map(function(oid){
       var items=groups[oid],o=orderById(oid);
@@ -1027,7 +1055,12 @@ function vMore(){
     '<button class="btn2" onclick="exportOrders()">訂單</button>'+
     '<button class="btn2" onclick="exportQueue()">排單</button>'+
     '<button class="btn2" onclick="exportExpenses()">支出</button></div></div>'+
-    (isOwner()?'<div class="card"><b>品項售價表</b><div id="price_editor"></div></div>'+
+    (isOwner()?'<div class="card"><b>預購排程</b>'+
+    '<label>每天製作單數</label><input id="pre_per" type="number" min="1" value="'+esc(S.settings.pre_per_day||'1')+'">'+
+    '<label>不排單開始</label><input id="pre_off_s" type="date" value="'+esc(S.settings.pre_off_start||'')+'">'+
+    '<label>不排單結束</label><input id="pre_off_e" type="date" value="'+esc(S.settings.pre_off_end||'')+'">'+
+    '<button class="btn" style="width:100%" onclick="savePreEta()">儲存預購排程</button></div>'+
+    '<div class="card"><b>品項售價表</b><div id="price_editor"></div></div>'+
     '<div class="card"><b>人員白名單</b>'+S.staff.map(function(u){
       return '<div class="row"><span class="grow">'+esc(u.name)+' '+esc(u.email)+'</span><span class="tag">'+esc(u.role)+'</span></div>'}).join('')+
     '<label>Email</label><input id="sf_email"><label>名字</label><input id="sf_name">'+
@@ -1035,6 +1068,12 @@ function vMore(){
     '<button class="btn" style="width:100%" onclick="addStaff()">新增／更新人員</button>'+
     '<div class="muted">新增人員後，對方用該 Google 帳號開儀表板網址即可操作。</div></div>':'');
   if(isOwner())priceEditor();
+}
+function savePreEta(){
+  var rows=[{key:'pre_per_day',value:String(Math.max(1,parseInt($('pre_per').value)||1))},
+    {key:'pre_off_start',value:$('pre_off_s').value},{key:'pre_off_end',value:$('pre_off_e').value}];
+  sb.from('settings').upsert(rows,{onConflict:'key'}).then(function(r){
+    if(r.error){toast(r.error.message);return}toast('已儲存');return reload()});
 }
 function priceEditor(){
   $('price_editor').innerHTML=S.categories.map(function(c){
