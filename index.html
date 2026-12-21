@@ -683,6 +683,27 @@ function editCustomer(orderId){var o=orderById(orderId);
 function saveCustomer(orderId){call('updateCustomer',orderId,{customerName:$('cu_name').value,
   customerPhone:$('cu_phone').value,customerAddress:$('cu_addr').value,customerNote:$('cu_note').value})
   .then(function(){closeModal();toast('已儲存');return reload()}).catch(function(e){toast(e.message)})}
+function toMakeQty(cat,pat){
+  return S.preorders.filter(function(r){
+    return r.category===cat&&r.pattern===pat&&(r.status==='pending'||r.status==='making')})
+    .reduce(function(a,r){return a+ +r.qty},0);
+}
+function fabricCard(){
+  var byPat={};
+  S.preorders.forEach(function(r){
+    if(r.status!=='pending'&&r.status!=='making')return;
+    if(!byPat[r.pattern])byPat[r.pattern]={total:0,cats:{}};
+    byPat[r.pattern].total+=+r.qty;
+    byPat[r.pattern].cats[r.category]=(byPat[r.pattern].cats[r.category]||0)+ +r.qty;
+  });
+  var pats=Object.keys(byPat).sort(function(a,b){return byPat[b].total-byPat[a].total});
+  if(!pats.length)return '';
+  return '<div class="card" style="padding:12px 14px"><b>布料監控・待製作預購</b>'+
+    pats.map(function(p){
+      var detail=Object.keys(byPat[p].cats).map(function(c){return c+' '+byPat[p].cats[c]}).join('、');
+      return '<div class="row" style="padding:4px 0"><span class="grow">'+esc(p)+
+        ' <span class="muted">'+esc(detail)+'</span></span><b>'+byPat[p].total+' 件</b></div>'}).join('')+'</div>';
+}
 function vStock(){
   var cats=['全部'];S.categories.forEach(function(c){if(activeProducts().some(function(p){return p.category===c}))cats.push(c)});
   activeProducts().forEach(function(p){if(cats.indexOf(p.category)<0)cats.push(p.category)});
@@ -721,7 +742,9 @@ function vStock(){
       (g.photo?'<img src="'+g.photo+'" style="width:44px;height:44px;object-fit:cover;border-radius:10px">':'')+
       '<span class="grow" style="cursor:pointer" onclick="stockOpen[\''+esc(gk)+'\']=!stockOpen[\''+esc(gk)+'\'];vStock()">'+
         '<b style="font-size:18px">'+esc(g.pattern)+'</b> <span class="tag">'+esc(g.category)+'</span>'+
-        '<div style="font-size:15px;color:#6d5c49;margin-top:2px">'+summary+'</div></span>'+
+        '<div style="font-size:15px;color:#6d5c49;margin-top:2px">'+summary+
+        (toMakeQty(g.category,g.pattern)>0?' <span class="tag pre">預購待製作 '+toMakeQty(g.category,g.pattern)+' 件</span>':'')+
+        '</div></span>'+
       '<span class="muted">共 <b style="color:#a8562f;font-size:17px">'+total+'</b> 件</span>'+
       (isOwner()?'<button class="btn2 btnS" onclick="movePattern(\''+esc(g.category)+'\',\''+esc(g.pattern)+'\',-1)">↑</button>'+
         '<button class="btn2 btnS" onclick="movePattern(\''+esc(g.category)+'\',\''+esc(g.pattern)+'\',1)">↓</button>':'')+
@@ -741,7 +764,7 @@ function vStock(){
         '<button class="btn2 btnS" onclick="adjustForm('+p.id+')">入庫/盤點</button>'+
         (isOwner()?'<button class="btn2 btnS" onclick="editProductForm('+p.id+')">編輯</button>':'')+'</div>'}).join(''):'')+
       '</div>'}).join('');
-  $('app').innerHTML='<input placeholder="搜尋品項／花色" value="'+esc(stockQ)+'" oninput="stockQ=this.value;vStock();this.focus();this.setSelectionRange(this.value.length,this.value.length)">'+
+  $('app').innerHTML=fabricCard()+'<input placeholder="搜尋品項／花色" value="'+esc(stockQ)+'" oninput="stockQ=this.value;vStock();this.focus();this.setSelectionRange(this.value.length,this.value.length)">'+
     '<div class="chips">'+cats.map(function(c){return '<button class="chip '+(stockCat===c?'on':'')+'" onclick="stockCat=\''+c+'\';vStock()">'+c+'</button>'}).join('')+'</div>'+
     '<div class="chips">'+sizes.map(function(z){return '<button class="chip '+(stockSize===z?'on':'')+'" onclick="stockSize=\''+z+'\';vStock()">'+z+'</button>'}).join('')+
     '</div>'+
