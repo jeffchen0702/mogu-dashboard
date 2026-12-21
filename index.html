@@ -699,7 +699,7 @@ function fabricCard(){
   var watch=['焦糖鬆餅','松果可可','松果可可棕'];
   watch.forEach(function(p){if(!byPat[p])byPat[p]={total:0,cats:{}}});
   var pats=watch;
-  return '<div class="card" style="padding:12px 14px"><b>布料監控・待製作預購</b>'+
+  return '<div class="card" style="padding:12px 14px"><b>待製作預購（布料不足時需叫貨）</b>'+
     pats.map(function(p){
       var detail=Object.keys(byPat[p].cats).map(function(c){return c+' '+byPat[p].cats[c]}).join('、');
       return '<div class="row" style="padding:4px 0"><span class="grow">'+esc(p)+
