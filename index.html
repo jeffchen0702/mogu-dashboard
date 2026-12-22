@@ -645,7 +645,8 @@ function vQueue(){
         var st=r.status==='waiting'?((o.delivery_method==='自取'||o.delivery_method==='現場帶走')?'待自取':'待寄送'):STATUS[r.status];
         var btns='';
         if(r.status==='pending')btns+='<button class="btn btnS btnStart" onclick="setPre('+r.id+',\'making\')">開始製作</button>';
-        if(r.status==='making')btns+='<button class="btn btnS btnDone" onclick="setPre('+r.id+',\'done\')">製作完成</button>';
+        if(r.status==='making')btns+='<button class="btn btnS btnDone" onclick="setPre('+r.id+',\'done\')">製作完成</button>'+
+          '<button class="btn2 btnS" onclick="setPre('+r.id+',\'pending\')">改回未開始</button>';
         if((r.status==='waiting'||r.status==='done')&&orderMaking(r.order_id))
           btns+='<span class="tag">等其他品項製作完成</span>';
         if((r.status==='waiting'||r.status==='done')&&!orderMaking(r.order_id))
