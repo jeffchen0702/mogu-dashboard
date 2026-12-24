@@ -517,7 +517,7 @@ function promoCalcItems(items,channel){
   if(channel==='市集'){
     var pairs=Math.min(
       items.filter(function(x){return x.category==='飛行帽'}).reduce(function(a,x){return a+x.qty},0),
-      items.filter(function(x){return x.category==='魔法圍巾'}).reduce(function(a,x){return a+x.qty},0));
+      items.filter(function(x){return x.category==='魔法圍巾'&&x.pattern!=='斗篷'}).reduce(function(a,x){return a+x.qty},0));
     add('飛行帽加購圍巾折100',100*pairs);
   }else{
     var flight=0,pats={};
@@ -527,7 +527,7 @@ function promoCalcItems(items,channel){
     Object.keys(pats).forEach(function(pat){
       flight+=pair95(
         items.filter(function(x){return x.category==='飛行帽'&&x.pattern===pat}),
-        items.filter(function(x){return x.category==='魔法圍巾'&&x.pattern===pat}));
+        items.filter(function(x){return x.category==='魔法圍巾'&&x.pattern===pat&&x.pattern!=='斗篷'}));
     });
     add('飛行帽＋魔法圍巾95折',flight);
   }
