@@ -583,17 +583,17 @@ function updDelivery(){
 }
 function updShip(){
   var sub=cartTotal(),pc=promoCalc($('co_channel').value),promo=pc.total;
-  var manual=Math.min(Math.max(+($('co_discount')?$('co_discount').value:0)||0,0),Math.max(sub-promo,0));
-  var goods=sub-promo-manual;
+  var goods=sub-promo;
   var d=$('co_delivery').value,s=S.settings;
   var hasPre=cart.some(function(l){return l.fulfillment==='預購'});
   var igPickup=$('co_channel').value==='IG私訊訂購'&&d==='自取';
   var ship=igPickup?0:(hasPre?(goods>=s.free_shipping_threshold?0:+s.shipping_fee):(d==='寄送'?(goods>=s.free_shipping_threshold?0:+s.shipping_fee):0));
+  var manual=Math.min(Math.max(+($('co_discount')?$('co_discount').value:0)||0,0),Math.max(goods+ship,0));
   $('shipinfo').innerHTML='<div class="card" style="margin:8px 0">'+
     (promo||manual?'小計 '+money(sub)+(promo?'・'+promoText(pc.detail):'')+(manual?'・其他折扣 -'+money(manual):'')+'<br>':'')+
     '商品 '+money(goods)+'・運費 '+
     (hasPre&&!igPickup?(ship===0?'免運（滿 '+s.free_shipping_threshold+'）':money(ship)+'（含預購商品，還差 '+money(s.free_shipping_threshold-goods)+' 免運）'):(d==='寄送'?(ship===0?'免運（滿 '+s.free_shipping_threshold+'）':money(ship)+'（還差 '+money(s.free_shipping_threshold-goods)+' 免運）'):'0（'+d+'）'))+
-    '<div class="big">應收 '+money(goods+ship)+'</div></div>';
+    '<div class="big">應收 '+money(goods+ship-manual)+'</div></div>';
 }
 function cartQty(i,d){cart[i].qty+=d;if(cart[i].qty<=0)cart.splice(i,1);
   if(!cart.length){closeModal();renderCartBar()}else{openCheckout();renderCartBar()}}
@@ -957,11 +957,12 @@ function updEditSummary(){
   var pc=promoCalcItems(items,editMeta.channel);
   var manual=editLines.reduce(function(a,l){return a+(l.manualAlloc||0)},0);
   var goods=sub-pc.total-manual;
+  var base=sub-pc.total;
   var hasPre=editLines.some(function(l){return l.fulfillment==='預購'});
   var igPickup=editMeta.channel==='IG私訊訂購'&&editMeta.delivery==='自取';
   var s=S.settings;
-  var ship=igPickup?0:(hasPre?(goods>=s.free_shipping_threshold?0:+s.shipping_fee):
-    (editMeta.delivery==='寄送'?(goods>=s.free_shipping_threshold?0:+s.shipping_fee):0));
+  var ship=igPickup?0:(hasPre?(base>=s.free_shipping_threshold?0:+s.shipping_fee):
+    (editMeta.delivery==='寄送'?(base>=s.free_shipping_threshold?0:+s.shipping_fee):0));
   var computed=goods+ship;
   if(!editTotalDirty)$('edit_total').value=computed+editAdj;
   var total=+$('edit_total').value||0;
