@@ -1027,7 +1027,7 @@ function vSplit(){
       :'<p class="muted">還沒有支出。</p>')+'</div>'+
     '<div class="card"><b>結算分帳</b>'+
     '<div class="row"><input type="date" id="st_start" class="grow"><input type="date" id="st_end" class="grow"></div>'+
-    '<div class="muted">不選日期＝全部未結算。帽子每頂 '+money(S.settings.hat_fee)+' 先給 Jessie，其餘平分，支出平分找補。</div>'+
+    '<div class="muted">不選日期＝全部未結算。現金與轉帳都由 Emily 先收款。帽子每頂 '+money(S.settings.hat_fee)+' 先給 Jessie，其餘平分，支出平分找補，最後 Emily 給 Jessie。</div>'+
     '<button class="btn2" style="width:100%;margin:8px 0" onclick="previewSt()">試算</button><div id="st_result"></div></div>'+
     '<div class="card"><b>結算紀錄</b>'+(S.settlements.length?S.settlements.slice().sort(function(a,b){return b.id-a.id}).map(function(r){
       return '<div class="row"><span class="grow">#'+r.id+' '+esc(r.period_start||'全部')+'～'+esc(r.period_end||'')+
@@ -1037,10 +1037,10 @@ function vSplit(){
       :'<p class="muted">還沒有結算紀錄。</p>')+'</div>';
 }
 function expenseForm(id){var e=id?S.expenses.filter(function(x){return x.id===id})[0]:
-  {date:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'}),amount:'',category:'布料',payer:'Jessie',note:''};
+  {date:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'}),amount:'',category:'手作',payer:'Jessie',note:''};
   openModal('<h3>'+(id?'編輯':'新增')+'支出</h3><label>日期</label><input id="ex_date" type="date" value="'+esc(e.date)+'">'+
   '<label>金額</label><input id="ex_amount" type="number" value="'+e.amount+'">'+
-  '<label>類別</label><select id="ex_cat">'+opts(['布料','攤位費','運費','其他'],e.category)+'</select>'+
+  '<label>類別</label><select id="ex_cat">'+opts(['手作','選物','運費','市集'],e.category)+'</select>'+
   '<label>代墊人</label><select id="ex_payer">'+opts(['Jessie','Emily'],e.payer)+'</select>'+
   '<label>備註</label><input id="ex_note" value="'+esc(e.note||'')+'">'+
   '<button class="btn" style="width:100%" onclick="saveExpenseForm('+(id||0)+')">儲存</button>');}
@@ -1051,6 +1051,7 @@ function delExpense(id){call('deleteExpense',id).then(reload).catch(function(e){
 function previewSt(){call('previewSettlement',$('st_start').value,$('st_end').value).then(function(r){
   $('st_result').innerHTML='<table>'+
   '<tr><td>收入總額（含運費 '+money(r.shippingRevenue)+'）</td><td>'+money(r.revenue)+'</td></tr>'+
+  '<tr><td>Emily 先收：現金 '+money(r.cashRevenue||0)+'＋轉帳 '+money(r.transferRevenue||0)+'</td><td>'+money(r.revenue)+'</td></tr>'+
   '<tr><td>帽子 '+r.hatCount+' 頂 × '+money(S.settings.hat_fee)+' 先給 Jessie</td><td>'+money(r.hatFee)+'</td></tr>'+
   '<tr><td>其餘平分（各 '+money(r.restRevenue/2)+'）</td><td>'+money(r.restRevenue)+'</td></tr>'+
   '<tr><td>支出平分（Jessie 代墊 '+money(r.jessieExpenses)+'／Emily 代墊 '+money(r.emilyExpenses)+'）</td><td>'+money(r.expenseTotal)+'</td></tr></table>'+
