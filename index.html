@@ -1054,7 +1054,9 @@ function previewSt(){call('previewSettlement',$('st_start').value,$('st_end').va
   '<tr><td>Emily 先收：現金 '+money(r.cashRevenue||0)+'＋轉帳 '+money(r.transferRevenue||0)+'</td><td>'+money(r.revenue)+'</td></tr>'+
   '<tr><td>帽子 '+r.hatCount+' 頂 × '+money(S.settings.hat_fee)+' 先給 Jessie</td><td>'+money(r.hatFee)+'</td></tr>'+
   '<tr><td>其餘平分（各 '+money(r.restRevenue/2)+'）</td><td>'+money(r.restRevenue)+'</td></tr>'+
-  '<tr><td>支出平分（Jessie 代墊 '+money(r.jessieExpenses)+'／Emily 代墊 '+money(r.emilyExpenses)+'）</td><td>'+money(r.expenseTotal)+'</td></tr></table>'+
+  '<tr><td>支出平分（Jessie 代墊 '+money(r.jessieExpenses)+'／Emily 代墊 '+money(r.emilyExpenses)+'）</td><td>'+money(r.expenseTotal)+'</td></tr>'+
+  (r.carryIn?'<tr><td>上次小數併入</td><td>'+money(r.carryIn)+'</td></tr>':'')+
+  (r.carryOut?'<tr><td>本次小數併入下次分帳</td><td>'+money(r.carryOut)+'</td></tr>':'')+'</table>'+
   '<div class="big">'+(r.amountDue>=0?'Emily 應給 Jessie ':'Jessie 應給 Emily ')+money(Math.abs(r.amountDue))+'</div>'+
   '<div class="muted">納入 '+r.orderCount+' 筆訂單、'+r.expenseCount+' 筆支出</div>'+
   '<button class="btn" style="width:100%;margin-top:8px" onclick="doSettlement()">執行結算（鎖定這段期間）</button>';
